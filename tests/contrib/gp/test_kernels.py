@@ -152,7 +152,20 @@ def test_transforming():
     assert_equal(K.exp().data, Exponent(k)(X, Z).data)
 
 
-@pytest.mark.parametrize("bad_coef", [[-2, 1], [-0.5, 1], [True, 1], [5], [1, 0, 0]])
+@pytest.mark.parametrize(
+    "bad_coef",
+    [
+        [-2, 1],
+        [-0.5, 1],
+        [True, 1],
+        [0.0, float("nan")],
+        [0.0, float("inf")],
+        [0.0, float("-inf")],
+        [0.0, 1 + 1j],
+        [5],
+        [1, 0, 0],
+    ],
+)
 def test_warping_invalid_coefficients(bad_coef):
     k = RBF(input_dim=1)
     with pytest.raises(ValueError):

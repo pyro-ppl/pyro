@@ -1,6 +1,7 @@
 # Copyright (c) 2017-2019 Uber Technologies, Inc.
 # SPDX-License-Identifier: Apache-2.0
 
+import math
 import numbers
 
 from pyro.contrib.gp.parameterized import Parameterized
@@ -234,12 +235,13 @@ class Warping(Transforming):
         if owarping_coef is not None:
             for coef in owarping_coef:
                 if (
-                    not isinstance(coef, numbers.Number)
+                    not isinstance(coef, numbers.Real)
                     or isinstance(coef, bool)
+                    or not math.isfinite(coef)
                     or coef < 0
                 ):
                     raise ValueError(
-                        "Coefficients of the polynomial must be non-negative numbers."
+                        "Coefficients of the polynomial must be finite non-negative real numbers."
                     )
             if len(owarping_coef) < 2 or sum(owarping_coef[1:]) == 0:
                 raise ValueError(
