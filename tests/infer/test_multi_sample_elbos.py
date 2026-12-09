@@ -6,7 +6,7 @@ import torch
 
 import pyro
 import pyro.distributions as dist
-from pyro.infer import RenyiELBO
+from pyro.infer import RenyiELBO, Trace_ELBO, TraceEnum_ELBO
 from tests.common import assert_close
 
 
@@ -56,3 +56,10 @@ def test_outer_inner(Elbo):
             pyro.sample("x", dist.Normal(1, 1))
 
     check_elbo(model, guide, Elbo)
+
+
+@pytest.mark.parametrize("Elbo", [Trace_ELBO, TraceEnum_ELBO, RenyiELBO])
+@pytest.mark.parametrize("num_particles", [0, -1])
+def test_elbo_rejects_nonpositive_num_particles(Elbo, num_particles):
+    with pytest.raises(ValueError, match="num_particles"):
+        Elbo(num_particles=num_particles)
