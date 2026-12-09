@@ -71,7 +71,7 @@ funsor = [
 
 [dependency-groups]
 lint = [
-    "mypy>=0.812",
+    "mypy>=1.11",
     "ruff",
 ]
 test = [
