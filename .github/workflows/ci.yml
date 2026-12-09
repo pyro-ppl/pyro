@@ -90,17 +90,43 @@ jobs:
       fail-fast: false
       matrix:
         python-version: [3.12]
-        # Unit tests are sharded by directory, and each shard runs on all cores
-        # with pytest-xdist. tests/distributions and tests/infer each take more
-        # than 30 minutes when run serially, everything else takes a few minutes.
-        shard: [distributions, infer, other]
+        # Unit tests are split into shards that run in parallel. Serial times on
+        # dev (Oct 2026): tests/distributions 39 min, of which 29 min are the 7
+        # test_stable_with_log_prob_param_fit cases (3 to 5.5 min each), and
+        # tests/infer 33 min, of which 15 min are tests/infer/test_predictive.py.
+        # The Stable fits run serially in 3 shards of their own, because they
+        # slow down about 3x when they share a runner's cores under xdist.
+        # Every other shard runs with pytest-xdist.
+        shard:
+          - distributions
+          - stable-fit-1
+          - stable-fit-2
+          - stable-fit-3
+          - infer
+          - predictive
+          - other
         include:
           - shard: distributions
-            test-paths: tests/distributions
+            pytest-args: -n auto --dist worksteal tests/distributions -k "not test_stable_with_log_prob_param_fit"
+          - shard: stable-fit-1
+            pytest-args: >-
+              'tests/distributions/test_stable_log_prob.py::test_stable_with_log_prob_param_fit[1.3-0.0-1.0-0.0-1.02--0.8-2.0--3.0]'
+              'tests/distributions/test_stable_log_prob.py::test_stable_with_log_prob_param_fit[1.3-0.0-1.0-0.0-1.1-0.0-1.0-0.0]'
+              'tests/distributions/test_stable_log_prob.py::test_stable_with_log_prob_param_fit[1.3-0.0-1.0-0.0-0.5-0.0-1.0-2.0]'
+          - shard: stable-fit-2
+            pytest-args: >-
+              'tests/distributions/test_stable_log_prob.py::test_stable_with_log_prob_param_fit[1.3-0.0-1.0-0.0-1.0-0.8-2.0-3.0]'
+              'tests/distributions/test_stable_log_prob.py::test_stable_with_log_prob_param_fit[1.3-0.0-1.0-0.0-1.8--0.5-1.0--2.0]'
+          - shard: stable-fit-3
+            pytest-args: >-
+              'tests/distributions/test_stable_log_prob.py::test_stable_with_log_prob_param_fit[1.3-0.0-1.0-0.0-0.98-0.5-1.0--3.0]'
+              'tests/distributions/test_stable_log_prob.py::test_stable_with_log_prob_param_fit[1.3-0.0-1.0-0.0-0.95--0.5-1.0-3.0]'
           - shard: infer
-            test-paths: tests/infer
+            pytest-args: -n auto --dist worksteal tests/infer --ignore=tests/infer/test_predictive.py
+          - shard: predictive
+            pytest-args: -n auto --dist worksteal tests/infer/test_predictive.py
           - shard: other
-            test-paths: tests --ignore=tests/distributions --ignore=tests/infer
+            pytest-args: -n auto --dist worksteal tests --ignore=tests/distributions --ignore=tests/infer
     steps:
       - uses: actions/checkout@v6
       - name: Set up Python ${{ matrix.python-version }}
@@ -120,7 +146,7 @@ jobs:
           pip freeze
       - name: Run unit tests (${{ matrix.shard }})
         run: |
-          pytest -v -n auto --dist worksteal --cov=pyro --cov-config .coveragerc --stage unit --durations 20 ${{ matrix.test-paths }}
+          pytest -v --cov=pyro --cov-config .coveragerc --stage unit --durations 20 ${{ matrix.pytest-args }}
       - name: Submit to coveralls
         run: coveralls --service=github || true
         env:
