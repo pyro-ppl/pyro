@@ -87,8 +87,20 @@ jobs:
     runs-on: ubuntu-latest
     needs: docs
     strategy:
+      fail-fast: false
       matrix:
         python-version: [3.12]
+        # Unit tests are sharded by directory, and each shard runs on all cores
+        # with pytest-xdist. tests/distributions and tests/infer each take more
+        # than 30 minutes when run serially, everything else takes a few minutes.
+        shard: [distributions, infer, other]
+        include:
+          - shard: distributions
+            test-paths: tests/distributions
+          - shard: infer
+            test-paths: tests/infer
+          - shard: other
+            test-paths: tests --ignore=tests/distributions --ignore=tests/infer
     steps:
       - uses: actions/checkout@v6
       - name: Set up Python ${{ matrix.python-version }}
@@ -106,14 +118,14 @@ jobs:
           pip install . --group test
           pip install --upgrade coveralls
           pip freeze
-      - name: Run unit tests
+      - name: Run unit tests (${{ matrix.shard }})
         run: |
-          pytest -vs --cov=pyro --cov-config .coveragerc --stage unit --durations 20
+          pytest -v -n auto --dist worksteal --cov=pyro --cov-config .coveragerc --stage unit --durations 20 ${{ matrix.test-paths }}
       - name: Submit to coveralls
         run: coveralls --service=github || true
         env:
           COVERALLS_PARALLEL: true
-          COVERALLS_FLAG_NAME: ${{ matrix.test-name }}
+          COVERALLS_FLAG_NAME: unit-${{ matrix.shard }}
   examples:
     runs-on: ubuntu-latest
     needs: [docs, tutorials-html]
