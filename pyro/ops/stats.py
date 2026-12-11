@@ -196,24 +196,37 @@ def effective_sample_size(input, chain_dim=0, sample_dim=1):
     rho_k[0] = 1  # correlation at lag 0 is always 1
 
     # initial positive sequence (formula 1.18 in [1]) applied for autocorrelation
-    Rho_k = rho_k if N % 2 == 0 else rho_k[:-1]
-    Rho_k = Rho_k.reshape((N // 2, 2) + Rho_k.shape[1:]).sum(dim=1)
+    # as in Stan, the last pair ends at lag N - 3 (N even) or N - 4 (N odd)
+    num_pairs = max((N - 2) // 2, 1)
+    rho_even = rho_k[: 2 * num_pairs : 2]
+    Rho_k = rho_even + rho_k[1 : 2 * num_pairs : 2]
+    is_positive = Rho_k > 0
+    last = torch.where(
+        is_positive.all(dim=0),
+        torch.full_like(is_positive[0], num_pairs - 1, dtype=torch.long),
+        (~is_positive).long().argmax(dim=0),
+    )
 
-    # separate the first index
-    Rho_init = Rho_k[0]
+    # initial monotone (decreasing) sequence, summed up to the first non-positive pair
+    Rho_monotone = _cummin(Rho_k)
+    index = torch.arange(num_pairs, device=Rho_k.device).reshape(
+        (-1,) + (1,) * last.dim()
+    )
+    Rho_sum = torch.where(index < last, Rho_monotone, Rho_k.new_zeros(())).sum(dim=0)
 
-    if Rho_k.size(0) > 1:
-        # Theoretically, Rho_k is positive, but due to noise of correlation computation,
-        # Rho_k might not be positive at some point. So we need to truncate (ignore first index).
-        Rho_positive = Rho_k[1:].clamp(min=0)
-
-        # Now we make the initial monotone (decreasing) sequence.
-        Rho_monotone = _cummin(Rho_positive)
-
-        # Formula 1.19 in [1]
-        tau = -1 + 2 * Rho_init + 2 * Rho_monotone.sum(dim=0)
-    else:
-        tau = -1 + 2 * Rho_init
+    # Geyer's truncated estimator, improved as in Stan for antithetic chains
+    rho_even_last = rho_even.gather(0, last.unsqueeze(0)).squeeze(0)
+    Rho_last = Rho_k.gather(0, last.unsqueeze(0)).squeeze(0)
+    tau = -1 + 2 * Rho_sum
+    tau = tau + torch.where(
+        (rho_even_last > 0) | (Rho_last >= 0),
+        rho_even_last,
+        rho_even_last.new_zeros(()),
+    )
+    # as in Stan, tau = 2 if the first pair is not positive or N < 6
+    tau = torch.where(last == 0, tau.new_full((), 2.0), tau)
+    # as in Stan, cap n_eff at C N log10(C N) so that tau stays positive
+    tau = tau.clamp(min=1 / math.log10(C * N))
 
     n_eff = C * N / tau
     return n_eff.squeeze(max(sample_dim, chain_dim)).squeeze(min(sample_dim, chain_dim))
