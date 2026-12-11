@@ -245,6 +245,8 @@ def quantile(input, probs, dim=0):
     """
     if isinstance(probs, (numbers.Number, list, tuple)):
         probs = torch.tensor(probs, dtype=input.dtype, device=input.device)
+    if not ((probs >= 0) & (probs <= 1)).all():
+        raise ValueError("Expected probs to be in [0, 1], actual {}".format(probs))
     sorted_input = input.sort(dim)[0]
     max_index = input.size(dim) - 1
     indices = probs * max_index
@@ -293,6 +295,8 @@ def weighed_quantile(
     if isinstance(probs, (list, tuple)):
         probs = torch.tensor(probs, dtype=input.dtype, device=input.device)
     assert isinstance(probs, torch.Tensor)
+    if not ((probs >= 0) & (probs <= 1)).all():
+        raise ValueError("Expected probs to be in [0, 1], actual {}".format(probs))
     # Calculate normalized weights
     weights = (log_weights - torch.logsumexp(log_weights, 0)).exp()
     # Sort input and weights
@@ -335,6 +339,8 @@ def pi(input, prob, dim=0):
     :param int dim: dimension to calculate percentile interval from ``input``.
     :returns torch.Tensor: quantiles of ``input`` at ``probs``.
     """
+    if not (0 <= prob <= 1):
+        raise ValueError("Expected prob to be in [0, 1], actual {}".format(prob))
     return quantile(input, [(1 - prob) / 2, (1 + prob) / 2], dim)
 
 

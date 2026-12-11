@@ -59,6 +59,24 @@ def test_quantile():
     assert_equal(quantile(z, probs=0.8413), torch.tensor(1.0), prec=0.02)
 
 
+@pytest.mark.parametrize("probs", [-0.001, 1.001, [-0.1, 0.5], [0.5, 1.1]])
+def test_quantile_rejects_probs_outside_unit_interval(probs):
+    with pytest.raises(ValueError, match="probs"):
+        quantile(torch.arange(101.0), probs=probs)
+
+
+@pytest.mark.parametrize("prob", [-0.1, 1.1])
+def test_pi_rejects_prob_outside_unit_interval(prob):
+    with pytest.raises(ValueError, match="prob"):
+        pi(torch.arange(101.0), prob)
+
+
+@pytest.mark.parametrize("probs", [[-0.1], [1.1]])
+def test_weighed_quantile_rejects_probs_outside_unit_interval(probs):
+    with pytest.raises(ValueError, match="probs"):
+        weighed_quantile(torch.arange(101.0), probs, torch.zeros(101))
+
+
 @pytest.mark.init(rng_seed=3)
 def test_weighed_quantile():
     # Fixed values test
