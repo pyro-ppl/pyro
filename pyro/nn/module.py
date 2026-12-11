@@ -226,7 +226,7 @@ class PyroSample:
                     self.name = name
                     break
         else:
-            setattr(obj_type, self.prior.__name__, self.prior)  # for pickling
+            setattr(obj_type, self.prior.__name__, self.prior)  # type: ignore[union-attr]  # for pickling
 
         obj.__dict__["_pyro_samples"].setdefault(self.name, self.prior)
         assert self.name is not None
