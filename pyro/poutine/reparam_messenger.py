@@ -123,7 +123,7 @@ class ReparamMessenger(Messenger):
         if new_msg["value"] is not None:
             # Validate while the original msg["fn"] is known.
             if getattr(msg["fn"], "_validation_enabled", False):
-                msg["fn"]._validate_sample(new_msg["value"])
+                msg["fn"]._validate_sample(new_msg["value"])  # type: ignore[attr-defined]
 
             if msg["value"] is not None and msg["value"] is not new_msg["value"]:
                 # Check that overwritten initialization preserves shape.
