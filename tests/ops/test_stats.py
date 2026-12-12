@@ -247,8 +247,15 @@ def test_effective_sample_size_ar1(phi, expected):
 
     with xfail_if_not_implemented():
         n_eff = effective_sample_size(x)
-        assert n_eff > 0
         assert_close(n_eff.item(), expected, rtol=1e-2)
+
+
+def test_effective_sample_size_undefined():
+    assert torch.isnan(effective_sample_size(torch.ones(4, 100)))
+    for value in [float("nan"), float("inf")]:
+        x = torch.randn(4, 100)
+        x[0, 5] = value
+        assert torch.isnan(effective_sample_size(x))
 
 
 @pytest.mark.parametrize(

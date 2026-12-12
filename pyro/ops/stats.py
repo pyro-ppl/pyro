@@ -171,6 +171,14 @@ def effective_sample_size(input, chain_dim=0, sample_dim=1):
     [2] `Stan Reference Manual version 2.18`,
         Stan Development Team
 
+    [3] `Rank-normalization, folding, and localization: An improved R-hat for
+        assessing convergence of MCMC`, Aki Vehtari, Andrew Gelman, Daniel Simpson,
+        Bob Carpenter, Paul-Christian Bürkner (2021), arXiv:1903.08008
+
+    As in Stan, the effective sample size is capped at :math:`N \\log_{10} N`,
+    where :math:`N` is the total number of draws [3], and it is ``nan`` if all
+    draws are equal or any draw is not finite.
+
     :param torch.Tensor input: the input tensor.
     :param int chain_dim: the chain dimension.
     :param int sample_dim: the sample dimension.
@@ -225,6 +233,8 @@ def effective_sample_size(input, chain_dim=0, sample_dim=1):
     )
     # as in Stan, tau = 2 if the first pair is not positive or N < 6
     tau = torch.where(last == 0, tau.new_full((), 2.0), tau)
+    # as in Stan, n_eff is undefined if all draws are equal or a draw is not finite
+    tau = torch.where(var_estimator > 0, tau, tau.new_full((), float("nan")))
     # as in Stan, cap n_eff at C N log10(C N) so that tau stays positive
     tau = tau.clamp(min=1 / math.log10(C * N))
 
