@@ -152,6 +152,8 @@ class ParamStoreDict:
         unconstrained_value.requires_grad_(True)
 
         # store a bidirectional mapping between name and unconstrained tensor
+        if name in self._params:
+            self._param_to_name.pop(self._params[name], None)
         self._params[name] = unconstrained_value
         self._param_to_name[unconstrained_value] = name
 
