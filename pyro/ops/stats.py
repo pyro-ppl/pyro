@@ -171,9 +171,8 @@ def effective_sample_size(input, chain_dim=0, sample_dim=1):
     [2] `Stan Reference Manual version 2.18`,
         Stan Development Team
 
-    [3] `Rank-normalization, folding, and localization: An improved R-hat for
-        assessing convergence of MCMC`, Aki Vehtari, Andrew Gelman, Daniel Simpson,
-        Bob Carpenter, Paul-Christian Bürkner (2021), arXiv:1903.08008
+    [3] `Rank-normalization, folding, and localization: An improved R-hat for assessing convergence of MCMC`,
+        Aki Vehtari, Andrew Gelman, Daniel Simpson, Bob Carpenter, Paul-Christian Bürkner (2021), arXiv:1903.08008
 
     As in Stan, the effective sample size is capped at :math:`N \\log_{10} N`,
     where :math:`N` is the total number of draws [3], and it is ``nan`` if all
