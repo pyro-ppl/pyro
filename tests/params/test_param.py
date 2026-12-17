@@ -243,3 +243,15 @@ def test_scope():
     assert_equal(pyro.param("z"), z0)
     check_constraint("x0")
     check_constraint("z0")
+
+
+def test_setitem_drops_overwritten_tensor():
+    store = pyro.get_param_store()
+    store.clear()
+    store["w"] = torch.randn(3)
+    old = store._params["w"]
+    for _ in range(4):
+        store["w"] = torch.randn(3)
+    assert len(store._param_to_name) == 1
+    assert store.param_name(old) is None
+    assert store.param_name(store._params["w"]) == "w"
