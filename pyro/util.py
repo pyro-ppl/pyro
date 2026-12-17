@@ -27,6 +27,14 @@ import torch
 
 from pyro.poutine.util import site_is_subsample
 
+
+class _UnusedTracerWarning(Warning):
+    """Placeholder used if this PyTorch build provides no TracerWarning."""
+
+
+# Resolved defensively, since newer PyTorch releases trim the torch.jit API.
+_TracerWarning = getattr(torch.jit, "TracerWarning", _UnusedTracerWarning)
+
 if TYPE_CHECKING:
     from pyro.distributions.torch_distribution import TorchDistributionMixin
     from pyro.poutine.indep_messenger import CondIndepStackFrame
@@ -653,10 +661,10 @@ def ignore_jit_warnings(filter=None):
 
     with warnings.catch_warnings():
         if filter is None:
-            warnings.filterwarnings("ignore", category=torch.jit.TracerWarning)
+            warnings.filterwarnings("ignore", category=_TracerWarning)
         else:
             for msg in filter:
-                category = torch.jit.TracerWarning
+                category = _TracerWarning
                 if isinstance(msg, tuple):
                     msg, category = msg
                 warnings.filterwarnings("ignore", category=category, message=msg)
@@ -671,7 +679,7 @@ def jit_iter(tensor: torch.Tensor) -> List[torch.Tensor]:
     # so we use a custom filter here.
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", "Iterating over a tensor")
-        warnings.filterwarnings("ignore", category=torch.jit.TracerWarning)
+        warnings.filterwarnings("ignore", category=_TracerWarning)
         return list(tensor)
 
 
