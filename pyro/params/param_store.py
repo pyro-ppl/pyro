@@ -151,11 +151,40 @@ class ParamStoreDict:
             unconstrained_value = unconstrained_value.contiguous()
         unconstrained_value.requires_grad_(True)
 
-        # store a bidirectional mapping between name and unconstrained tensor
-        if name in self._params:
-            self._param_to_name.pop(self._params[name], None)
+        self._set_unconstrained(name, unconstrained_value)
+
+    def _set_unconstrained(
+        self, name: str, unconstrained_value: torch.Tensor
+    ) -> torch.Tensor:
+        """
+        Store ``unconstrained_value`` under ``name``, keeping ``_params`` and
+        ``_param_to_name`` exact inverses of each other.
+
+        If ``unconstrained_value`` is already registered under a different
+        name, it is cloned so that each name owns a distinct tensor.
+
+        :returns: The tensor actually stored.
+        """
+        other_name = self._param_to_name.get(unconstrained_value)
+        if other_name is not None and other_name != name:
+            with torch.no_grad():
+                cloned = unconstrained_value.detach().clone()
+            if isinstance(unconstrained_value, torch.nn.Parameter):
+                cloned = torch.nn.Parameter(
+                    cloned, requires_grad=unconstrained_value.requires_grad
+                )
+            else:
+                cloned.requires_grad_(unconstrained_value.requires_grad)
+            unconstrained_value = cloned
+
+        # drop the reverse entry of any tensor being overwritten
+        old_value = self._params.get(name)
+        if old_value is not None and self._param_to_name.get(old_value) == name:
+            del self._param_to_name[old_value]
+
         self._params[name] = unconstrained_value
         self._param_to_name[unconstrained_value] = name
+        return unconstrained_value
 
     def setdefault(
         self,
@@ -296,8 +325,7 @@ class ParamStoreDict:
         )
 
         for param_name, param in state["params"].items():
-            self._params[param_name] = param
-            self._param_to_name[param] = param_name
+            self._set_unconstrained(param_name, param)
 
         for param_name, constraint in state["constraints"].items():
             if isinstance(constraint, type(constraints.real)):
