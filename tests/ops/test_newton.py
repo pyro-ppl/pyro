@@ -139,3 +139,12 @@ def test_newton_step_converges(trust_radius, dims):
             logger.debug("Newton iteration converged after {} steps".format(2 + i))
             return
     pytest.fail("Newton iteration did not converge")
+
+
+def test_newton_step_3d_isotropic_trust_radius():
+    x = torch.tensor([1.0, -2.0, 3.0], requires_grad=True)
+    loss = 0.5 * (x.pow(2)).sum()
+    x_updated, cov = newton_step(loss, x, trust_radius=1.0)
+    assert torch.isfinite(x_updated).all()
+    assert torch.isfinite(cov).all()
+    assert (x - x_updated).pow(2).sum() <= 1.0 + 1e-5

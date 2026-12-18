@@ -3,9 +3,29 @@
 
 import pytest
 import torch
+from torch.autograd import grad
 
-from pyro.ops.linalg import rinverse
+from pyro.ops.linalg import eig_3d, rinverse
 from tests.common import assert_equal
+
+
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
+def test_eig_3d_isotropic(dtype):
+    scale = torch.tensor(2.0, dtype=dtype, requires_grad=True)
+    isotropic = scale * torch.eye(3, dtype=dtype)
+    zero = torch.zeros(3, 3, dtype=dtype)
+    repeated = torch.diag(torch.tensor([1.0, 1.0, 2.0], dtype=dtype))
+    anisotropic = torch.diag(torch.tensor([-1.0, 0.0, 3.0], dtype=dtype))
+    matrices = torch.stack([isotropic, zero, repeated, anisotropic])
+
+    eigenvalues = torch.stack(eig_3d(matrices), dim=-1)
+    assert eigenvalues.dtype == dtype
+    torch.testing.assert_close(eigenvalues, torch.linalg.eigvalsh(matrices))
+    for i in range(3):
+        torch.testing.assert_close(
+            grad(eigenvalues[0, i], scale, retain_graph=True)[0],
+            torch.tensor(1.0, dtype=dtype),
+        )
 
 
 @pytest.mark.parametrize(
