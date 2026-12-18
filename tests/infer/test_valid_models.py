@@ -2253,6 +2253,28 @@ def test_tail_adaptive_ok():
     )
 
 
+def test_tail_adaptive_particle_weights():
+    log_pq = torch.tensor([1.0, 3.0, 0.0, 1.0], requires_grad=True)
+
+    def model():
+        pyro.factor("log_pq", log_pq)
+
+    def guide():
+        pass
+
+    elbo = TraceTailAdaptive_ELBO(
+        vectorize_particles=True,
+        num_particles=4,
+        max_plate_nesting=0,
+        tail_adaptive_beta=-1,
+    )
+    loss = elbo.differentiable_loss(model, guide)
+    (grad,) = torch.autograd.grad(loss, log_pq)
+    # Count particles with a density ratio at least as large, including ties.
+    weights = torch.tensor([3.0, 1.0, 4.0, 3.0]).reciprocal()
+    torch.testing.assert_close(grad, -weights / weights.sum() / elbo.num_particles)
+
+
 def test_tail_adaptive_error():
     def plateless_model():
         pyro.sample("x", dist.Normal(0.0, 1.0))
