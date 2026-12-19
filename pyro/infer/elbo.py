@@ -126,6 +126,10 @@ class ELBO(object, metaclass=ABCMeta):
             )
             max_plate_nesting = max_iarange_nesting
         self.max_plate_nesting = max_plate_nesting
+        if not (isinstance(num_particles, int) and num_particles >= 1):
+            raise ValueError(
+                "Expected num_particles >= 1, actual {}".format(num_particles)
+            )
         self.num_particles = num_particles
         self.vectorize_particles = vectorize_particles
         self.retain_graph = retain_graph
