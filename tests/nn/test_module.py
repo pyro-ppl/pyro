@@ -1085,3 +1085,48 @@ def test_render_constrained_param(use_module_local_params):
     with pyro.settings.context(module_local_params=use_module_local_params):
         model = Model()
         pyro.render_model(model)
+
+
+def _assert_param_store_consistent():
+    store = pyro.get_param_store()
+    assert len(store._param_to_name) == len(store._params)
+    for name, value in store._params.items():
+        assert store._param_to_name[value] == name
+
+
+def test_param_store_reverse_map_in_sync():
+    pyro.clear_param_store()
+
+    class Model(PyroModule):
+        def __init__(self):
+            super().__init__()
+            self.loc = PyroParam(torch.zeros(2))
+            self.scale = PyroParam(torch.ones(2), constraint=constraints.positive)
+            self.weight = nn.Parameter(torch.randn(2))
+
+        def forward(self, overwrite=False):
+            if overwrite:
+                # overwrite PyroParam and nn.Parameter attributes
+                self.loc = PyroParam(torch.randn(2))
+                self.weight = nn.Parameter(torch.randn(2))
+            return self.loc + self.scale + self.weight
+
+    model = Model()
+    store = pyro.get_param_store()
+    for overwrite in [False, True, True, False]:
+        model(overwrite)
+        _assert_param_store_consistent()
+        assert set(store.keys()) == {"loc", "scale", "weight"}
+
+    assert store.param_name(model.loc_unconstrained) == "loc"
+    assert store.param_name(model.scale_unconstrained) == "scale"
+    assert store.param_name(model.weight) == "weight"
+
+    # params restored via set_state are picked up by the module
+    state = store.get_state()
+    pyro.clear_param_store()
+    store.set_state(state)
+    model()
+    _assert_param_store_consistent()
+    assert store.param_name(model.loc_unconstrained) == "loc"
+    assert store.param_name(model.weight) == "weight"

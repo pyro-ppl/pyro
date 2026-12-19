@@ -568,20 +568,23 @@ class PyroModule(torch.nn.Module, metaclass=_PyroModuleMeta):
                                 unconstrained_value = torch.nn.Parameter(
                                     unconstrained_value
                                 )
-                                _PYRO_PARAM_STORE._params[fullname] = (
-                                    unconstrained_value
+                                unconstrained_value = (
+                                    _PYRO_PARAM_STORE._set_unconstrained(
+                                        fullname, unconstrained_value
+                                    )
                                 )
-                                _PYRO_PARAM_STORE._param_to_name[
-                                    unconstrained_value
-                                ] = fullname
                             super().__setattr__(
                                 name + "_unconstrained", unconstrained_value
                             )
                     else:
                         # Update PyroModule ---> ParamStore.
                         _PYRO_PARAM_STORE._constraints[fullname] = constraint
-                        _PYRO_PARAM_STORE._params[fullname] = unconstrained_value
-                        _PYRO_PARAM_STORE._param_to_name[unconstrained_value] = fullname
+                        stored_value = _PYRO_PARAM_STORE._set_unconstrained(
+                            fullname, unconstrained_value
+                        )
+                        if stored_value is not unconstrained_value:
+                            # The tensor was aliased by another param and was copied.
+                            super().__setattr__(name + "_unconstrained", stored_value)
                     return pyro.param(fullname, event_dim=event_dim)
                 elif self._pyro_context.active and _is_module_local_param_enabled():
                     # fake param statement to ensure any handlers of pyro.param are applied,
@@ -708,8 +711,9 @@ class PyroModule(torch.nn.Module, metaclass=_PyroModuleMeta):
                 if not isinstance(unconstrained_value, torch.nn.Parameter):
                     # Update PyroModule ---> ParamStore (type only; data is preserved).
                     unconstrained_value = torch.nn.Parameter(unconstrained_value)
-                    _PYRO_PARAM_STORE._params[fullname] = unconstrained_value
-                    _PYRO_PARAM_STORE._param_to_name[unconstrained_value] = fullname
+                    unconstrained_value = _PYRO_PARAM_STORE._set_unconstrained(
+                        fullname, unconstrained_value
+                    )
             elif self._pyro_context.active and _is_module_local_param_enabled():
                 # fake param statement to ensure any handlers of pyro.param are applied,
                 # even though we don't use the contents of the local parameter store
@@ -746,8 +750,7 @@ class PyroModule(torch.nn.Module, metaclass=_PyroModuleMeta):
                 if not isinstance(value, torch.nn.Parameter):
                     # Update PyroModule ---> ParamStore (type only; data is preserved).
                     value = torch.nn.Parameter(detach_provenance(value))
-                    _PYRO_PARAM_STORE._params[fullname] = value
-                    _PYRO_PARAM_STORE._param_to_name[value] = fullname
+                    value = _PYRO_PARAM_STORE._set_unconstrained(fullname, value)
             elif self._pyro_context.active and _is_module_local_param_enabled():
                 # fake param statement to ensure any handlers of pyro.param are applied,
                 # even though we don't use the contents of the local parameter store

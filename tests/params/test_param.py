@@ -255,3 +255,49 @@ def test_setitem_drops_overwritten_tensor():
     assert len(store._param_to_name) == 1
     assert store.param_name(old) is None
     assert store.param_name(store._params["w"]) == "w"
+
+
+def _assert_store_consistent(store):
+    assert len(store._param_to_name) == len(store._params)
+    for name, value in store._params.items():
+        assert store._param_to_name[value] == name
+
+
+def test_param_aliasing_another_param():
+    store = pyro.get_param_store()
+    store.clear()
+    a = pyro.param("a", torch.randn(3))
+    b = pyro.param("b", a)
+    assert_equal(a, b)
+    assert store._params["a"] is not store._params["b"]
+    assert store.param_name(store._params["a"]) == "a"
+    assert store.param_name(store._params["b"]) == "b"
+    _assert_store_consistent(store)
+
+    # overwriting one param must not drop the other's name
+    store["b"] = torch.zeros(3)
+    assert store.param_name(store._params["a"]) == "a"
+    _assert_store_consistent(store)
+
+
+def test_set_state_aliased_tensors():
+    store = pyro.get_param_store()
+    store.clear()
+    pyro.param("x", torch.randn(2))
+    shared = torch.randn(3, requires_grad=True)
+    state = {
+        "params": {"a": shared, "b": shared},
+        "constraints": {"a": constraints.real, "b": constraints.real},
+    }
+    store.set_state(state)
+    assert store._params["a"] is not store._params["b"]
+    assert_equal(store._params["a"], store._params["b"])
+    _assert_store_consistent(store)
+
+    # restoring a state drops stale reverse entries of overwritten tensors
+    old = store._params["x"]
+    store.set_state(
+        {"params": {"x": torch.randn(2)}, "constraints": {"x": constraints.real}}
+    )
+    assert store.param_name(old) is None
+    _assert_store_consistent(store)
