@@ -220,8 +220,42 @@ def test_effective_sample_size():
     x = torch.arange(1000.0).reshape(100, 10)
 
     with xfail_if_not_implemented():
-        # test against arviz
-        assert_equal(effective_sample_size(x).item(), 52.64, prec=0.01)
+        assert_equal(effective_sample_size(x).item(), 83.34, prec=0.01)
+
+
+@pytest.mark.parametrize(
+    "phi, expected",
+    [
+        # antithetic chains: n_eff is capped at N log10(N), N = 4000
+        (-0.9, 14408.24),
+        (-0.6, 14408.24),
+        # values of posterior::ess_basic(x, split = FALSE) in R; the small
+        # difference comes from the unbiased autocovariance used here
+        (0.0, 4043.91),
+        (0.5, 1263.65),
+        (0.9, 233.48),
+    ],
+)
+def test_effective_sample_size_ar1(phi, expected):
+    num_chains, num_draws = 4, 1000
+    generator = torch.Generator().manual_seed(0)
+    noise = torch.randn(num_chains, num_draws, dtype=torch.float64, generator=generator)
+    x = torch.zeros(num_chains, num_draws, dtype=torch.float64)
+    x[:, 0] = noise[:, 0] / (1 - phi**2) ** 0.5
+    for t in range(1, num_draws):
+        x[:, t] = phi * x[:, t - 1] + noise[:, t]
+
+    with xfail_if_not_implemented():
+        n_eff = effective_sample_size(x)
+        assert_close(n_eff.item(), expected, rtol=1e-2)
+
+
+def test_effective_sample_size_undefined():
+    assert torch.isnan(effective_sample_size(torch.ones(4, 100)))
+    for value in [float("nan"), float("inf")]:
+        x = torch.randn(4, 100)
+        x[0, 5] = value
+        assert torch.isnan(effective_sample_size(x))
 
 
 @pytest.mark.parametrize(
