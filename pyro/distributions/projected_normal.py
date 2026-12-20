@@ -129,6 +129,29 @@ def _safe_log(x):
     return x.clamp(min=torch.finfo(x.dtype).eps).log()
 
 
+def _log_negative_moment(t, n, num_terms=30):
+    # Computes the log of the definite integral used in _log_prob_{2,3,4}:
+    # Integrate[x^n/(E^((x-t)^2/2) Sqrt[2 Pi]), {x, 0, Infinity}]
+    # for t < -2. There the closed forms below subtract nearly equal terms and
+    # collapse to _safe_log's eps floor. Writing s = -t, the integral equals
+    # E^(-s^2/2) / Sqrt[2 Pi] J_n(s), where
+    # J_k(s) = Integrate[x^k E^(-s x - x^2/2), {x, 0, Infinity}] is positive,
+    # J_0(s) = Sqrt[Pi/2] Erfcx[s/Sqrt[2]], and integration by parts gives
+    # J_k / J_(k-1) = k / (s + J_(k+1) / J_k), which we evaluate as a
+    # continued fraction by backward recurrence, starting from the fixed point
+    # of the recurrence to speed up convergence.
+    s = t.neg()
+    result = (
+        s.square().mul(-0.5) - math.log(2) + torch.special.erfcx(s * 0.5**0.5).log()
+    )
+    ratio = ((s.square() + 4 * (num_terms + 1)).sqrt() - s) / 2
+    for k in range(num_terms, 0, -1):
+        ratio = k / (s + ratio)
+        if k <= n:
+            result = result + ratio.log()
+    return result
+
+
 @ProjectedNormal._register_log_prob(dim=2)
 def _log_prob_2(concentration, value):
     # We integrate along a ray, factorizing the integrand as a product of:
@@ -148,6 +171,8 @@ def _log_prob_2(concentration, value):
         (t2.mul(-0.5).exp().mul((2 / math.pi) ** 0.5) + t * (t * -(0.5**0.5)).erfc())
         / 2
     )
+    far = t < -2
+    para_part = para_part.masked_scatter(far, _log_negative_moment(t[far], 1))
 
     return para_part + perp_part
 
@@ -170,6 +195,8 @@ def _log_prob_3(concentration, value):
         t * t2.mul(-0.5).exp() / (2 * math.pi) ** 0.5
         + (1 + t2) * (t * -(0.5**0.5)).erfc() / 2
     )
+    far = t < -2
+    para_part = para_part.masked_scatter(far, _log_negative_moment(t[far], 2))
 
     return para_part + perp_part
 
@@ -192,5 +219,7 @@ def _log_prob_4(concentration, value):
         (2 + t2) * t2.mul(-0.5).exp() / (2 * math.pi) ** 0.5
         + t * (3 + t2) * (t * -(0.5**0.5)).erfc() / 2
     )
+    far = t < -2
+    para_part = para_part.masked_scatter(far, _log_negative_moment(t[far], 3))
 
     return para_part + perp_part

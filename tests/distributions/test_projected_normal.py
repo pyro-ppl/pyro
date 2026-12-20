@@ -22,3 +22,46 @@ def test_log_prob(dtype, dim, strength):
 
         logp.sum().backward()
         assert not torch.isnan(concentration.grad).any()
+
+
+# Log densities at the antipode of the mean direction, computed with mpmath
+# at 50 digits of precision.
+ANTIPODE_LOG_PROB = {
+    2: {
+        1.5: -4.44887445401,
+        3: -8.78862459281,
+        6: -23.4978179254,
+        10: -56.4720605693,
+        20: -207.836777043,
+        100: -5011.04851733,
+    },
+    3: {
+        1.5: -5.61681206265,
+        3: -10.3380406852,
+        6: -25.5884532068,
+        10: -59.02892377,
+        20: -211.065699864,
+        100: -5015.87977871,
+    },
+    4: {
+        1.5: -6.47232360394,
+        3: -11.5353515253,
+        6: -27.295007021,
+        10: -61.1893160567,
+        20: -213.891588226,
+        100: -5020.30567486,
+    },
+}
+
+
+@pytest.mark.parametrize("strength", [1.5, 3, 6, 10, 20, 100])
+@pytest.mark.parametrize("dim", [2, 3, 4])
+@pytest.mark.parametrize("dtype", [torch.float, torch.double], ids=str)
+def test_log_prob_antipode(dtype, dim, strength):
+    concentration = torch.zeros(dim, dtype=dtype)
+    concentration[0] = strength
+    value = torch.zeros(dim, dtype=dtype)
+    value[0] = -1.0
+    actual = dist.ProjectedNormal(concentration).log_prob(value).item()
+    expected = ANTIPODE_LOG_PROB[dim][strength]
+    assert actual == pytest.approx(expected, rel=1e-5)
