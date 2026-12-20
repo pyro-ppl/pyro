@@ -351,7 +351,10 @@ class TransformTests(TestCase):
             self._test_conditional(partial(T.conditional_spline, order=order))
 
     def test_conditional_spline_autoregressive(self):
-        self._test_conditional(T.conditional_spline_autoregressive)
+        for order in ["linear", "quadratic"]:
+            self._test_conditional(
+                partial(T.conditional_spline_autoregressive, order=order)
+            )
 
     def test_discrete_cosine(self):
         # NOTE: Need following since helper function unimplemented
@@ -450,7 +453,8 @@ class TransformTests(TestCase):
         self._test(T.spline_coupling)
 
     def test_spline_autoregressive(self):
-        self._test(T.spline_autoregressive)
+        for order in ["linear", "quadratic"]:
+            self._test(partial(T.spline_autoregressive, order=order))
 
     def test_sylvester(self):
         self._test(T.sylvester, inverse=False)
