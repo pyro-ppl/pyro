@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import contextlib
+import io
 import numbers
 import os
 import re
@@ -26,6 +27,19 @@ TESTS_DIR = os.path.dirname(os.path.abspath(__file__))
 RESOURCE_DIR = os.path.join(TESTS_DIR, "resources")
 EXAMPLES_DIR = os.path.join(os.path.dirname(TESTS_DIR), "examples")
 TEST_FAILURE_RATE = 2e-5  # For all goodness-of-fit tests.
+
+
+def jit_save_load(module):
+    """
+    Save and reload a traced module. PyTorch 2.16 removed ``torch.jit.save`` and
+    ``torch.jit.load``, so on newer versions this returns ``module`` unchanged.
+    """
+    if not hasattr(torch.jit, "save"):
+        return module
+    f = io.BytesIO()
+    torch.jit.save(module, f)
+    f.seek(0)
+    return torch.jit.load(f)
 
 
 def xfail_param(*args, **kwargs):

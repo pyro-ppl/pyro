@@ -664,32 +664,44 @@ def ignore_jit_warnings(filter=None):
         yield
 
 
-def _get_torch_jit_function(name: str) -> Callable:
+def _call_torch_jit_function(name: str, *args, **kwargs):
     fn: Optional[Callable] = getattr(torch.jit, name, None)
+    if fn is None:
+        # PyTorch 2.16 removed the public function but still ships the private one.
+        # TODO: Remove this fallback after replacing torch.jit with torch.fx.
+        fn = getattr(getattr(torch.jit, "_trace", None), name, None)
     if fn is None:
         raise NotImplementedError(
             f"This feature uses torch.jit.{name}, which PyTorch {torch.__version__} "
             "no longer provides. Use the version without JIT compilation, or "
-            "PyTorch < 2.16."
+            "an older version of PyTorch."
         )
-    return fn
+    with warnings.catch_warnings():
+        # Users of Pyro's JIT features cannot act on this warning.
+        warnings.filterwarnings("ignore", message=r"`torch\.jit\.\w+` is deprecated")
+        return fn(*args, **kwargs)
 
 
 def torch_jit_trace(*args, **kwargs):
     """
-    Call :func:`torch.jit.trace` , raising a clear :class:`NotImplementedError`
-    on PyTorch versions that no longer provide it (2.16 and later).
+    Call :func:`torch.jit.trace` without its deprecation warning.
+
+    PyTorch 2.16 removed the public function, so on newer versions this uses
+    the private one, and raises a :class:`NotImplementedError` if that is also
+    missing.
     """
-    return _get_torch_jit_function("trace")(*args, **kwargs)
+    return _call_torch_jit_function("trace", *args, **kwargs)
 
 
 def torch_jit_trace_module(*args, **kwargs):
     """
-    Call :func:`torch.jit.trace_module` , raising a clear
-    :class:`NotImplementedError` on PyTorch versions that no longer provide it
-    (2.16 and later).
+    Call :func:`torch.jit.trace_module` without its deprecation warning.
+
+    PyTorch 2.16 removed the public function, so on newer versions this uses
+    the private one, and raises a :class:`NotImplementedError` if that is also
+    missing.
     """
-    return _get_torch_jit_function("trace_module")(*args, **kwargs)
+    return _call_torch_jit_function("trace_module", *args, **kwargs)
 
 
 def jit_iter(tensor: torch.Tensor) -> List[torch.Tensor]:

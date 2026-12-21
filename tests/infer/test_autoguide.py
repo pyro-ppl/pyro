@@ -52,10 +52,11 @@ from pyro.nn.module import PyroModule, PyroParam, PyroSample
 from pyro.ops.gaussian import Gaussian
 from pyro.optim import Adam, ClippedAdam
 from pyro.poutine.util import prune_subsample_sites
-from pyro.util import check_model_guide_match
+from pyro.util import check_model_guide_match, torch_jit_trace_module
 from tests.common import (
     assert_close,
     assert_equal,
+    jit_save_load,
     xfail_if_not_implemented,
     xfail_param,
 )
@@ -473,15 +474,12 @@ def test_serialization(auto_class, jit):
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", category=torch.jit.TracerWarning)
             # XXX: check_trace=True fails for AutoLaplaceApproximation
-            traced_guide = torch.jit.trace_module(
+            traced_guide = torch_jit_trace_module(
                 guide, {"call": ()}, check_trace=False
             )
-        f = io.BytesIO()
-        torch.jit.save(traced_guide, f)
+        guide_deser = jit_save_load(traced_guide)
         del guide, traced_guide
         pyro.clear_param_store()
-        f.seek(0)
-        guide_deser = torch.jit.load(f)
     else:
         # Work around https://github.com/pytorch/pytorch/issues/27972
         with warnings.catch_warnings():
@@ -1005,11 +1003,8 @@ def test_predictive(auto_class):
         assert site in samples
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", category=torch.jit.TracerWarning)
-        traced_predictive = torch.jit.trace_module(predictive, {"call": (x,)})
-    f = io.BytesIO()
-    torch.jit.save(traced_predictive, f)
-    f.seek(0)
-    predictive_deser = torch.jit.load(f)
+        traced_predictive = torch_jit_trace_module(predictive, {"call": (x,)})
+    predictive_deser = jit_save_load(traced_predictive)
     pyro.set_rng_seed(0)
     samples_deser = predictive_deser.call(x)
     # Note that the site values are different in the serialized guide

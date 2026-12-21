@@ -29,7 +29,7 @@ from torch.autograd import grad
 
 from pyro.ops.contract import einsum
 from pyro.ops.einsum.adjoint import require_backward
-from pyro.util import ignore_jit_warnings
+from pyro.util import ignore_jit_warnings, torch_jit_trace
 
 # We will cache jit-compiled versions of each function.
 _CACHE = {}
@@ -47,7 +47,7 @@ def jit_prob(equation, *operands, **kwargs):
         def _einsum(*operands):
             return einsum(equation, *operands, **kwargs)
 
-        _CACHE[key] = torch.jit.trace(_einsum, operands, check_trace=False)
+        _CACHE[key] = torch_jit_trace(_einsum, operands, check_trace=False)
 
     return _CACHE[key](*operands)
 
@@ -66,7 +66,7 @@ def jit_logprob(equation, *operands, **kwargs):
                 equation, *operands, backend="pyro.ops.einsum.torch_log", **kwargs
             )
 
-        _CACHE[key] = torch.jit.trace(_einsum, operands, check_trace=False)
+        _CACHE[key] = torch_jit_trace(_einsum, operands, check_trace=False)
 
     return _CACHE[key](*operands)
 
@@ -85,7 +85,7 @@ def jit_gradient(equation, *operands, **kwargs):
                 equation, *operands, backend="pyro.ops.einsum.torch_log", **kwargs
             )
 
-        _CACHE[key] = torch.jit.trace(_einsum, operands, check_trace=False)
+        _CACHE[key] = torch_jit_trace(_einsum, operands, check_trace=False)
 
     # Run forward pass.
     losses = _CACHE[key](*operands)
@@ -136,7 +136,7 @@ def _jit_adjoint(equation, *operands, **kwargs):
 
             return tuple(results)
 
-        _CACHE[key] = torch.jit.trace(_forward_backward, operands, check_trace=False)
+        _CACHE[key] = torch_jit_trace(_forward_backward, operands, check_trace=False)
 
     return _CACHE[key](*operands)
 
