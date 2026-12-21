@@ -177,12 +177,18 @@ def deep_to(obj, *args, **kwargs):
     return copy.deepcopy(obj, memo)
 
 
+def _get_torch_jit_script_if_tracing():
+    # Look up the lazy jit.script decorator without touching attributes that
+    # newer PyTorch versions have removed (torch.jit.script is gone in 2.16).
+    for name in ("script_if_tracing", "_script_if_tracing", "script"):
+        decorator = getattr(torch.jit, name, None)
+        if decorator is not None:
+            return decorator
+    return lambda fn: fn
+
+
 # Import a lazy jit.script decorator only if available.
-torch_jit_script_if_tracing = getattr(
-    torch.jit,
-    "script_if_tracing",
-    getattr(torch.jit, "_script_if_tracing", torch.jit.script),
-)
+torch_jit_script_if_tracing = _get_torch_jit_script_if_tracing()
 
 
 def is_identically_zero(x):

@@ -21,6 +21,10 @@ from pyro.distributions.util import (
 from pyro.nn.module import PyroModule, PyroParam, PyroSample
 from tests.common import assert_equal
 
+requires_jit_trace = pytest.mark.skipif(
+    not hasattr(torch.jit, "trace"), reason="torch.jit.trace is not available"
+)
+
 INF = float("inf")
 
 
@@ -207,6 +211,7 @@ def test_detach_transformed(shape):
     assert not d2.transforms[0].scale.requires_grad
 
 
+@requires_jit_trace
 @pytest.mark.parametrize("shape", [None, (), (4,), (3, 2)], ids=str)
 def test_detach_jit(shape):
     loc = torch.tensor(0.0, requires_grad=True)
@@ -337,6 +342,7 @@ def test_deep_to_structure(dtype):
     assert_equal(actual, expected)
 
 
+@requires_jit_trace
 @pytest.mark.parametrize("shape", [None, (), (4,), (3, 2)], ids=str)
 def test_deep_to_jit(shape):
     loc = torch.tensor(0.0, requires_grad=True)
@@ -416,3 +422,33 @@ def test_deep_to_pyro_module(dtype):
     assert module.e.dtype == dtype
     assert module.f.dtype == dtype
     assert module.g.dtype == dtype
+
+
+@pytest.mark.parametrize(
+    "available",
+    [
+        ("script_if_tracing", "_script_if_tracing", "script"),
+        ("_script_if_tracing", "script"),
+        ("script",),
+        (),
+    ],
+)
+def test_get_torch_jit_script_if_tracing(monkeypatch, available):
+    from pyro.distributions.util import _get_torch_jit_script_if_tracing
+
+    names = ("script_if_tracing", "_script_if_tracing", "script")
+    decorators = {name: (lambda fn, name=name: fn) for name in available}
+    for name in names:
+        if name in decorators:
+            monkeypatch.setattr(torch.jit, name, decorators[name], raising=False)
+        else:
+            monkeypatch.delattr(torch.jit, name, raising=False)
+
+    decorator = _get_torch_jit_script_if_tracing()
+    if available:
+        assert decorator is decorators[available[0]]
+
+    def fn(x):
+        return x + 1
+
+    assert decorator(fn)(1) == 2
