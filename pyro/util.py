@@ -13,6 +13,7 @@ from itertools import zip_longest
 from typing import (
     TYPE_CHECKING,
     Any,
+    Callable,
     Dict,
     FrozenSet,
     List,
@@ -661,6 +662,34 @@ def ignore_jit_warnings(filter=None):
                     msg, category = msg
                 warnings.filterwarnings("ignore", category=category, message=msg)
         yield
+
+
+def _get_torch_jit_function(name: str) -> Callable:
+    fn: Optional[Callable] = getattr(torch.jit, name, None)
+    if fn is None:
+        raise NotImplementedError(
+            f"This feature uses torch.jit.{name}, which PyTorch {torch.__version__} "
+            "no longer provides. Use the version without JIT compilation, or "
+            "PyTorch < 2.16."
+        )
+    return fn
+
+
+def torch_jit_trace(*args, **kwargs):
+    """
+    Call :func:`torch.jit.trace` , raising a clear :class:`NotImplementedError`
+    on PyTorch versions that no longer provide it (2.16 and later).
+    """
+    return _get_torch_jit_function("trace")(*args, **kwargs)
+
+
+def torch_jit_trace_module(*args, **kwargs):
+    """
+    Call :func:`torch.jit.trace_module` , raising a clear
+    :class:`NotImplementedError` on PyTorch versions that no longer provide it
+    (2.16 and later).
+    """
+    return _get_torch_jit_function("trace_module")(*args, **kwargs)
 
 
 def jit_iter(tensor: torch.Tensor) -> List[torch.Tensor]:
