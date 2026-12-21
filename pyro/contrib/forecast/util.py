@@ -219,7 +219,7 @@ def prefix_condition(d, data):
         return d.prefix_condition(data)
     except AttributeError as e:
         raise NotImplementedError(
-            "prefix_condition() does not suport {}".format(type(d))
+            "prefix_condition() does not support {}".format(type(d))
         ) from e
 
 
@@ -291,7 +291,7 @@ def reshape_batch(d, batch_shape):
     :returns: A distribution with the same type but given batch shape.
     :rtype: ~pyro.distributions.Distribution
     """
-    raise NotImplementedError("reshape_batch() does not suport {}".format(type(d)))
+    raise NotImplementedError("reshape_batch() does not support {}".format(type(d)))
 
 
 @reshape_batch.register(dist.MaskedDistribution)
@@ -444,7 +444,7 @@ def reshape_transform_batch(t, old_shape, new_shape):
     :rtype: ~torch.distributions.transforms.Transform
     """
     raise NotImplementedError(
-        "reshape_transform_batch() does not suport {}".format(type(t))
+        "reshape_transform_batch() does not support {}".format(type(t))
     )
 
 
