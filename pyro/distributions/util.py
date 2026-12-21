@@ -177,12 +177,22 @@ def deep_to(obj, *args, **kwargs):
     return copy.deepcopy(obj, memo)
 
 
+def _identity_decorator(fn):
+    return fn
+
+
+def _get_script_if_tracing(jit):
+    # Look the fallbacks up one at a time: torch >= 2.16 has no torch.jit.script,
+    # so it must not be evaluated as a default argument.
+    for name in ("script_if_tracing", "_script_if_tracing", "script"):
+        decorator = getattr(jit, name, None)
+        if decorator is not None:
+            return decorator
+    return _identity_decorator
+
+
 # Import a lazy jit.script decorator only if available.
-torch_jit_script_if_tracing = getattr(
-    torch.jit,
-    "script_if_tracing",
-    getattr(torch.jit, "_script_if_tracing", torch.jit.script),
-)
+torch_jit_script_if_tracing = _get_script_if_tracing(torch.jit)
 
 
 def is_identically_zero(x):

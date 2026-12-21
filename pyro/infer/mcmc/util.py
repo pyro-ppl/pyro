@@ -23,7 +23,7 @@ from pyro.ops.contract import contract_to_tensor
 from pyro.ops.integrator import potential_grad
 from pyro.poutine.subsample_messenger import _Subsample
 from pyro.poutine.util import prune_subsample_sites
-from pyro.util import check_site_shape, ignore_jit_warnings
+from pyro.util import check_site_shape, ignore_jit_warnings, torch_jit_trace
 
 
 class TraceTreeEvaluator:
@@ -306,7 +306,7 @@ class _PEMaker:
 
             if skip_jit_warnings:
                 _pe_jit = ignore_jit_warnings()(_pe_jit)
-            self._compiled_fn = torch.jit.trace(_pe_jit, vals, **jit_options)
+            self._compiled_fn = torch_jit_trace(_pe_jit, vals, **jit_options)
 
             result = self._compiled_fn(*vals)
             for v in tmp:
