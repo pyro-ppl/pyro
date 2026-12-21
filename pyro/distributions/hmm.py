@@ -25,10 +25,10 @@ from pyro.ops.tensor_utils import cholesky_solve, safe_cholesky
 from . import constraints
 from .torch import Categorical, Gamma, Independent, MultivariateNormal
 from .torch_distribution import TorchDistribution
-from .util import broadcast_shape, torch_jit_script_if_tracing
+from .util import broadcast_shape
 
 
-@torch_jit_script_if_tracing
+@torch.jit.script_if_tracing
 def _linear_integrate(init, trans, shift):
     """
     Integrate the inhomogeneous linear shifterence equation::
@@ -61,7 +61,7 @@ def _logmatmulexp(x, y):
 
 # TODO re-enable jitting once _SafeLog is supported by the jit.
 # See https://discuss.pytorch.org/t/does-torch-jit-script-support-custom-operators/65759/4
-# @torch_jit_script_if_tracing
+# @torch.jit.script_if_tracing
 def _sequential_logmatmulexp(logits):
     """
     For a tensor ``x`` whose time dimension is -3, computes::
