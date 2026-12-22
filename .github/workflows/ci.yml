@@ -154,7 +154,9 @@ jobs:
       - name: Run examples
         run: |
           CI=1 pytest -vs --cov=pyro --cov-config .coveragerc --stage test_examples --durations 10
+          # jit.ipynb requires torch<2.16
           grep -l smoke_test tutorial/source/*.ipynb | xargs grep -L 'smoke_test = False' \
+                            | grep -v '/jit.ipynb' \
                             | CI=1 xargs pytest -vx --nbval-lax --current-env
       - name: Submit to coveralls
         run: coveralls --service=github || true

@@ -16,6 +16,7 @@ from tests.common import (
     requires_funsor,
     requires_horovod,
     requires_lightning,
+    requires_torch_jit,
     xfail_param,
 )
 
@@ -377,6 +378,7 @@ def test_cuda(example):
     check_call([sys.executable, filename] + args)
 
 
+@requires_torch_jit
 @pytest.mark.parametrize("example", JIT_EXAMPLES)
 def test_jit(example):
     logger.info("Running:\npython examples/{}".format(example))
@@ -403,6 +405,8 @@ def test_horovod(np, example):
 @requires_funsor
 @pytest.mark.parametrize("example", FUNSOR_EXAMPLES)
 def test_funsor(example):
+    if "--jit" in example.split() and not hasattr(torch.jit, "trace"):
+        pytest.skip("torch.jit.trace is not available")
     logger.info("Running:\npython examples/{}".format(example))
     example = example.split()
     filename, args = example[0], example[1:]

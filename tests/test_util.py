@@ -7,7 +7,6 @@ import pytest
 import torch
 
 from pyro import util
-from tests.common import assert_equal
 
 pytestmark = pytest.mark.stage("unit")
 
@@ -126,27 +125,12 @@ def test_get_script_if_tracing_falls_back_one_at_a_time():
     assert _get_script_if_tracing(SimpleNamespace()) is _identity_decorator
 
 
-def test_torch_jit_trace_falls_back_to_private(monkeypatch):
-    # PyTorch 2.16 removed torch.jit.trace and torch.jit.trace_module.
-    monkeypatch.delattr(torch.jit, "trace", raising=False)
-    monkeypatch.delattr(torch.jit, "trace_module", raising=False)
-    x = torch.randn(3)
-
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        fn = util.torch_jit_trace(torch.exp, (x,), check_trace=False)
-        module = util.torch_jit_trace_module(
-            torch.nn.Softplus(), {"forward": (x,)}, check_trace=False
-        )
-
-    assert_equal(fn(x + 1), (x + 1).exp())
-    assert_equal(module(x + 1), torch.nn.functional.softplus(x + 1))
-
-
 @pytest.mark.parametrize("name", ["trace", "trace_module"])
 def test_torch_jit_trace_raises_when_unavailable(monkeypatch, name):
+    # PyTorch 2.16 removed torch.jit.trace and torch.jit.trace_module.
     monkeypatch.delattr(torch.jit, name, raising=False)
-    monkeypatch.delattr(torch.jit._trace, name, raising=False)
-    fn = getattr(util, f"torch_jit_{name}")
+    fn = {"trace": util.torch_jit_trace, "trace_module": util.torch_jit_trace_module}[
+        name
+    ]
     with pytest.raises(NotImplementedError, match=f"torch.jit.{name}"):
         fn(lambda x: x, (torch.zeros(1),))

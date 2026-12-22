@@ -58,6 +58,7 @@ test-examples: lint FORCE
 
 test-tutorials: lint FORCE
 	grep -l smoke_test tutorial/source/*.ipynb | xargs grep -L 'smoke_test = False' \
+		| grep -v '/jit.ipynb' \
 		| CI=1 xargs pytest -vx --nbval-lax --current-env
 
 integration-test: lint FORCE
@@ -66,6 +67,7 @@ integration-test: lint FORCE
 test-all: lint FORCE
 	pytest -vx -n auto
 	CI=1 grep -l smoke_test tutorial/source/*.ipynb \
+	  | grep -v '/jit.ipynb' \
 	  | xargs pytest -vx --nbval-lax
 
 test-cuda: lint FORCE

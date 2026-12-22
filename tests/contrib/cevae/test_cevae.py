@@ -10,7 +10,7 @@ import torch
 import pyro
 import pyro.distributions as dist
 from pyro.contrib.cevae import CEVAE, DistributionNet
-from tests.common import assert_close, jit_save_load
+from tests.common import assert_close
 
 DIST_NETS = [cls.__name__.lower()[:-3] for cls in DistributionNet.__subclasses__()]
 
@@ -54,7 +54,10 @@ def test_serialization(jit, feature_dim, outcome_dist):
 
     if jit:
         traced_cevae = cevae.to_script_module()
-        loaded_cevae = jit_save_load(traced_cevae)
+        f = io.BytesIO()
+        torch.jit.save(traced_cevae, f)
+        f.seek(0)
+        loaded_cevae = torch.jit.load(f)
     else:
         f = io.BytesIO()
         with warnings.catch_warnings():

@@ -56,7 +56,6 @@ from pyro.util import check_model_guide_match, torch_jit_trace_module
 from tests.common import (
     assert_close,
     assert_equal,
-    jit_save_load,
     xfail_if_not_implemented,
     xfail_param,
 )
@@ -477,9 +476,12 @@ def test_serialization(auto_class, jit):
             traced_guide = torch_jit_trace_module(
                 guide, {"call": ()}, check_trace=False
             )
-        guide_deser = jit_save_load(traced_guide)
+        f = io.BytesIO()
+        torch.jit.save(traced_guide, f)
         del guide, traced_guide
         pyro.clear_param_store()
+        f.seek(0)
+        guide_deser = torch.jit.load(f)
     else:
         # Work around https://github.com/pytorch/pytorch/issues/27972
         with warnings.catch_warnings():
@@ -1004,7 +1006,10 @@ def test_predictive(auto_class):
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", category=torch.jit.TracerWarning)
         traced_predictive = torch_jit_trace_module(predictive, {"call": (x,)})
-    predictive_deser = jit_save_load(traced_predictive)
+    f = io.BytesIO()
+    torch.jit.save(traced_predictive, f)
+    f.seek(0)
+    predictive_deser = torch.jit.load(f)
     pyro.set_rng_seed(0)
     samples_deser = predictive_deser.call(x)
     # Note that the site values are different in the serialized guide
