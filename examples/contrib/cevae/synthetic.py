@@ -87,7 +87,7 @@ def main(args):
 
 
 if __name__ == "__main__":
-    assert pyro.__version__.startswith("1.9.2")
+    assert pyro.__version__.startswith("1.9.3")
     parser = argparse.ArgumentParser(
         description="Causal Effect Variational Autoencoder"
     )
