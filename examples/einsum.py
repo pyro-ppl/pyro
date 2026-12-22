@@ -14,8 +14,9 @@ The interface for adjoint algorithms requires four steps:
 
 The results of these computations are returned, but this script does not
 make use of them; instead we simply time the operations for profiling.
-All profiling is done on jit-compiled functions. We exclude jit compilation
-time from profiling results, assuming this can be done once.
+All profiling is done on jit-compiled functions, or on uncompiled functions with
+PyTorch >= 2.16, which removed ``torch.jit.trace``. We exclude jit compilation time
+from profiling results, assuming this can be done once.
 
 You can measure complexity of different einsum problems by specifying
 ``--equation`` and ``--plates``.
@@ -35,6 +36,13 @@ from pyro.util import ignore_jit_warnings, torch_jit_trace
 _CACHE = {}
 
 
+def _compile(fn, operands):
+    # PyTorch 2.16 removed torch.jit.trace, so run without compilation there.
+    if not hasattr(torch.jit, "trace"):
+        return fn
+    return torch_jit_trace(fn, operands, check_trace=False)
+
+
 def jit_prob(equation, *operands, **kwargs):
     """
     Runs einsum to compute the partition function.
@@ -47,7 +55,7 @@ def jit_prob(equation, *operands, **kwargs):
         def _einsum(*operands):
             return einsum(equation, *operands, **kwargs)
 
-        _CACHE[key] = torch_jit_trace(_einsum, operands, check_trace=False)
+        _CACHE[key] = _compile(_einsum, operands)
 
     return _CACHE[key](*operands)
 
@@ -66,7 +74,7 @@ def jit_logprob(equation, *operands, **kwargs):
                 equation, *operands, backend="pyro.ops.einsum.torch_log", **kwargs
             )
 
-        _CACHE[key] = torch_jit_trace(_einsum, operands, check_trace=False)
+        _CACHE[key] = _compile(_einsum, operands)
 
     return _CACHE[key](*operands)
 
@@ -85,7 +93,7 @@ def jit_gradient(equation, *operands, **kwargs):
                 equation, *operands, backend="pyro.ops.einsum.torch_log", **kwargs
             )
 
-        _CACHE[key] = torch_jit_trace(_einsum, operands, check_trace=False)
+        _CACHE[key] = _compile(_einsum, operands)
 
     # Run forward pass.
     losses = _CACHE[key](*operands)
@@ -136,7 +144,7 @@ def _jit_adjoint(equation, *operands, **kwargs):
 
             return tuple(results)
 
-        _CACHE[key] = torch_jit_trace(_forward_backward, operands, check_trace=False)
+        _CACHE[key] = _compile(_forward_backward, operands)
 
     return _CACHE[key](*operands)
 
