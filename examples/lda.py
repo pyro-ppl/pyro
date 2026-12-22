@@ -151,14 +151,6 @@ def main(args):
     logging.info("final loss = {}".format(loss))
 
 
-def parse_bool(value):
-    if value.lower() in ("true", "1", "yes"):
-        return True
-    if value.lower() in ("false", "0", "no"):
-        return False
-    raise argparse.ArgumentTypeError("expected true or false")
-
-
 if __name__ == "__main__":
     assert pyro.__version__.startswith("1.9.2")
     parser = argparse.ArgumentParser(
@@ -171,7 +163,7 @@ if __name__ == "__main__":
     parser.add_argument("-n", "--num-steps", default=1000, type=int)
     parser.add_argument("-l", "--layer-sizes", default="100-100")
     parser.add_argument("-lr", "--learning-rate", default=0.01, type=float)
-    parser.add_argument("-cv", "--centered-variance", default=False, type=parse_bool)
+    parser.add_argument("-cv", "--centered-variance", action="store_true")
     parser.add_argument("-b", "--batch-size", default=32, type=int)
     parser.add_argument("--jit", action="store_true")
     args = parser.parse_args()
