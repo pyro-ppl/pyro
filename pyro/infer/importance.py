@@ -166,7 +166,7 @@ def vectorized_importance_weights(model, guide, *args, **kwargs):
         )
 
     if normalized:
-        log_weights = log_weights - torch.logsumexp(log_weights)
+        log_weights = log_weights - torch.logsumexp(log_weights, -1)
     return log_weights, model_trace, guide_trace
 
 
