@@ -68,15 +68,12 @@ class TraceTailAdaptive_ELBO(Trace_ELBO):
                 if is_validation_enabled():
                     check_fully_reparametrized(site)
 
-        # rank the particles according to p/q
+        # Count ratios >= each particle's p/q, including ties (Algorithm 1).
         log_pq = log_p - log_q
-        rank = torch.argsort(log_pq, descending=False)
-        rank = torch.index_select(
-            torch.arange(self.num_particles, device=log_pq.device) + 1, -1, rank
-        ).type_as(log_pq)
+        rank = self.num_particles - torch.searchsorted(log_pq.sort().values, log_pq)
 
         # compute the particle-specific weights used to construct the surrogate loss
-        gamma = torch.pow(rank, self.tail_adaptive_beta).detach()
+        gamma = torch.pow(rank.type_as(log_pq), self.tail_adaptive_beta).detach()
         surrogate_loss = -(log_pq * gamma).sum() / gamma.sum()
 
         # we do not compute the loss, so return `inf`
