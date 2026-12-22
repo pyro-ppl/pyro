@@ -8,6 +8,21 @@ from pyro.contrib.timeseries import GenericLGSSM, GenericLGSSMWithGPNoiseModel
 from tests.common import assert_equal
 
 
+@pytest.mark.parametrize("model_class", [GenericLGSSM, GenericLGSSMWithGPNoiseModel])
+def test_forecast_includes_observation_loc(model_class):
+    model = model_class(obs_dim=2, state_dim=3, learnable_observation_loc=True)
+    targets = torch.randn(9, 2)
+    expected = model.forecast(targets, 3)
+
+    # moving both the data and obs_loc by the same offset moves the forecast
+    offset = torch.tensor([10.0, -20.0])
+    model.obs_loc.data = offset
+    actual = model.forecast(targets + offset, 3)
+
+    assert_equal(actual.loc, expected.loc + offset, prec=1e-4)
+    assert_equal(actual.covariance_matrix, expected.covariance_matrix)
+
+
 @pytest.mark.parametrize("model_class", ["lgssm", "lgssmgp"])
 @pytest.mark.parametrize("state_dim", [2, 3])
 @pytest.mark.parametrize("obs_dim", [2, 4])
