@@ -38,6 +38,17 @@ def pytest_runtest_setup(item):
         pyro.set_rng_seed(rng_seed)
 
 
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_call(item):
+    # Skip tests of Pyro's JIT features on PyTorch >= 2.16, which removed
+    # torch.jit.trace. See pyro.util.torch_jit_trace.
+    outcome = yield
+    if outcome.excinfo is not None and not hasattr(torch.jit, "trace"):
+        error = outcome.excinfo[1]
+        if isinstance(error, NotImplementedError) and "uses torch.jit." in str(error):
+            outcome.force_exception(pytest.skip.Exception(str(error)))
+
+
 def pytest_addoption(parser):
     parser.addoption(
         "--stage",

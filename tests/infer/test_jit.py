@@ -29,7 +29,7 @@ from pyro.infer import (
 )
 from pyro.optim import Adam
 from pyro.poutine.indep_messenger import CondIndepStackFrame
-from pyro.util import ignore_jit_warnings
+from pyro.util import ignore_jit_warnings, torch_jit_trace
 from tests.common import assert_close, assert_equal
 
 
@@ -53,7 +53,7 @@ def test_simple():
         return y + 1.0
 
     logger.debug("Compiling f")
-    f = torch.jit.trace(f, (y,), check_trace=False)
+    f = torch_jit_trace(f, (y,), check_trace=False)
     logger.debug("Calling f(y)")
     assert_equal(f(y), torch.tensor([2.0, 2.0]))
     logger.debug("Calling f(y)")
@@ -75,7 +75,7 @@ def test_multi_output():
         return y - 1.0, y + 1.0
 
     logger.debug("Compiling f")
-    f = torch.jit.trace(f, (y,), check_trace=False)
+    f = torch_jit_trace(f, (y,), check_trace=False)
     logger.debug("Calling f(y)")
     assert_equal(f(y)[1], torch.tensor([2.0, 2.0]))
     logger.debug("Calling f(y)")
@@ -97,7 +97,7 @@ def test_backward():
         return (y + 1.0).sum()
 
     logger.debug("Compiling f")
-    f = torch.jit.trace(f, (y,), check_trace=False)
+    f = torch_jit_trace(f, (y,), check_trace=False)
     logger.debug("Calling f(y)")
     f(y).backward()
     logger.debug("Calling f(y)")
@@ -116,7 +116,7 @@ def test_grad():
         return torch.autograd.grad(loss, [x, y], allow_unused=True)
 
     logger.debug("Compiling f")
-    f = torch.jit.trace(
+    f = torch_jit_trace(
         f, (torch.zeros(2, requires_grad=True), torch.ones(2, requires_grad=True))
     )
     logger.debug("Invoking f")
@@ -133,7 +133,7 @@ def test_grad_expand():
         return torch.autograd.grad(loss, [x, y], allow_unused=True)
 
     logger.debug("Compiling f")
-    f = torch.jit.trace(
+    f = torch_jit_trace(
         f, (torch.zeros(2, requires_grad=True), torch.ones(1, requires_grad=True))
     )
     logger.debug("Invoking f")
@@ -150,7 +150,7 @@ def test_scale_and_mask():
     y = x / x.unsqueeze(-1)
     mask = y == y
     scale = torch.ones(y.shape)
-    jit_f = torch.jit.trace(f, (y, scale, mask))
+    jit_f = torch_jit_trace(f, (y, scale, mask))
     assert_equal(jit_f(y, scale, mask), f(y, scale, mask))
 
     mask = torch.tensor([True])
@@ -166,7 +166,7 @@ def test_masked_fill():
     x = torch.tensor([-float("inf"), -1.0, 0.0, 1.0, float("inf")])
     y = x / x.unsqueeze(-1)
     mask = ~(y == y)
-    jit_f = torch.jit.trace(f, (y, mask))
+    jit_f = torch_jit_trace(f, (y, mask))
     assert_equal(jit_f(y, mask), f(y, mask))
 
     mask = torch.tensor([True, False, False, True, False, False])
@@ -180,7 +180,7 @@ def test_scatter():
 
     x = torch.randn(5, 4, 3)
     i = torch.randint(0, 3, torch.Size((5, 4)))
-    torch.jit.trace(make_one_hot, (x, i))
+    torch_jit_trace(make_one_hot, (x, i))
 
 
 @pytest.mark.filterwarnings("ignore:Converting a tensor to a Python integer")
@@ -194,7 +194,7 @@ def test_scatter_workaround():
 
     x = torch.randn(5, 4, 3)
     i = torch.randint(0, 3, torch.Size((5, 4)))
-    torch.jit.trace(make_one_hot_actual, (x, i))
+    torch_jit_trace(make_one_hot_actual, (x, i))
     expected = make_one_hot_expected(x, i)
     actual = make_one_hot_actual(x, i)
     assert_equal(actual, expected)
@@ -609,5 +609,5 @@ def test_jit_arange_workaround():
         y = torch.ones(x.shape[0], dtype=torch.long, device=x.device)
         return torch.cumsum(y, 0) - 1
 
-    compiled = torch.jit.trace(fn, torch.ones(3))
+    compiled = torch_jit_trace(fn, torch.ones(3))
     assert_equal(compiled(torch.ones(10)), torch.arange(10))

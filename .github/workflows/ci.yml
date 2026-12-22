@@ -51,7 +51,7 @@ jobs:
           python -m pip install --upgrade pip wheel setuptools
           # Keep track of pyro-api master branch
           pip install https://github.com/pyro-ppl/pyro-api/archive/master.zip
-          pip install "torch<2.16" torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
           pip install . --group test --group docs
           pip freeze
       - name: Build docs and run doctest
@@ -77,7 +77,7 @@ jobs:
           python -m pip install --upgrade pip wheel setuptools
           # Keep track of pyro-api master branch
           pip install https://github.com/pyro-ppl/pyro-api/archive/master.zip
-          pip install "torch<2.16" torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
           pip install . --group test --group docs --group tutorials
           pip freeze
       - name: Build HTML from tutorials
@@ -114,7 +114,7 @@ jobs:
           python -m pip install --upgrade pip wheel setuptools
           # Keep track of pyro-api master branch
           pip install https://github.com/pyro-ppl/pyro-api/archive/master.zip
-          pip install "torch<2.16" torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
           pip install . --group test
           pip install --upgrade coveralls
           pip freeze
@@ -147,14 +147,16 @@ jobs:
           python -m pip install --upgrade pip wheel setuptools
           # Keep track of pyro-api master branch
           pip install https://github.com/pyro-ppl/pyro-api/archive/master.zip
-          pip install "torch<2.16" torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
           pip install . --group test
           pip install --upgrade coveralls
           pip freeze
       - name: Run examples
         run: |
           CI=1 pytest -vs --cov=pyro --cov-config .coveragerc --stage test_examples --durations 10
+          # jit.ipynb requires torch<2.16
           grep -l smoke_test tutorial/source/*.ipynb | xargs grep -L 'smoke_test = False' \
+                            | grep -v '/jit.ipynb' \
                             | CI=1 xargs pytest -vx --nbval-lax --current-env
       - name: Submit to coveralls
         run: coveralls --service=github || true
@@ -180,7 +182,7 @@ jobs:
           python -m pip install --upgrade pip wheel setuptools
           # Keep track of pyro-api master branch
           pip install https://github.com/pyro-ppl/pyro-api/archive/master.zip
-          pip install "torch<2.16" torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
           pip install . --group test
           pip install --upgrade coveralls
           pip freeze
@@ -211,7 +213,7 @@ jobs:
           python -m pip install --upgrade pip wheel setuptools
           # Keep track of pyro-api master branch
           pip install https://github.com/pyro-ppl/pyro-api/archive/master.zip
-          pip install "torch<2.16" torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
           pip install . --group test
           pip install --upgrade coveralls
           pip freeze
@@ -242,7 +244,7 @@ jobs:
           python -m pip install --upgrade pip wheel setuptools
           # Keep track of pyro-api master branch
           pip install https://github.com/pyro-ppl/pyro-api/archive/master.zip
-          pip install "torch<2.16" torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
+          pip install torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cpu
           pip install -e '.[funsor]' --group test
           pip install --upgrade coveralls
           pip freeze

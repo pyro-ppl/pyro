@@ -52,7 +52,7 @@ from pyro.nn.module import PyroModule, PyroParam, PyroSample
 from pyro.ops.gaussian import Gaussian
 from pyro.optim import Adam, ClippedAdam
 from pyro.poutine.util import prune_subsample_sites
-from pyro.util import check_model_guide_match
+from pyro.util import check_model_guide_match, torch_jit_trace_module
 from tests.common import (
     assert_close,
     assert_equal,
@@ -473,7 +473,7 @@ def test_serialization(auto_class, jit):
         with warnings.catch_warnings():
             warnings.filterwarnings("ignore", category=torch.jit.TracerWarning)
             # XXX: check_trace=True fails for AutoLaplaceApproximation
-            traced_guide = torch.jit.trace_module(
+            traced_guide = torch_jit_trace_module(
                 guide, {"call": ()}, check_trace=False
             )
         f = io.BytesIO()
@@ -1005,7 +1005,7 @@ def test_predictive(auto_class):
         assert site in samples
     with warnings.catch_warnings():
         warnings.filterwarnings("ignore", category=torch.jit.TracerWarning)
-        traced_predictive = torch.jit.trace_module(predictive, {"call": (x,)})
+        traced_predictive = torch_jit_trace_module(predictive, {"call": (x,)})
     f = io.BytesIO()
     torch.jit.save(traced_predictive, f)
     f.seek(0)
