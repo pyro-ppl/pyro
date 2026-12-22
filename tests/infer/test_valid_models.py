@@ -2254,7 +2254,7 @@ def test_tail_adaptive_ok():
 
 
 def test_tail_adaptive_particle_weights():
-    log_pq = torch.tensor([1.0, 3.0, 0.0, 1.0], requires_grad=True)
+    log_pq = torch.tensor([3.0, 0.0, 1.0, 1.0], requires_grad=True)
 
     def model():
         pyro.factor("log_pq", log_pq)
@@ -2271,7 +2271,7 @@ def test_tail_adaptive_particle_weights():
     loss = elbo.differentiable_loss(model, guide)
     (grad,) = torch.autograd.grad(loss, log_pq)
     # Count particles with a density ratio at least as large, including ties.
-    weights = torch.tensor([3.0, 1.0, 4.0, 3.0]).reciprocal()
+    weights = torch.tensor([1.0, 4.0, 3.0, 3.0]).reciprocal()
     torch.testing.assert_close(grad, -weights / weights.sum() / elbo.num_particles)
 
 
