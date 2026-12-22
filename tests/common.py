@@ -56,6 +56,11 @@ def suppress_warnings(fn):
     return wrapper
 
 
+requires_torch_jit = pytest.mark.skipif(
+    not hasattr(torch.jit, "trace"),
+    reason="torch.jit.trace is not available (PyTorch >= 2.16)",
+)
+
 requires_cuda = pytest.mark.skipif(
     not torch.cuda.is_available(), reason="cuda is not available"
 )

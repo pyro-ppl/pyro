@@ -69,17 +69,11 @@ class AsymmetricLaplace(TorchDistribution):
 
     @property
     def mean(self):
-        total_scale = self.left_scale + self.right_scale
-        return self.loc + (self.right_scale**2 - self.left_scale**2) / total_scale
+        return self.loc + (self.right_scale - self.left_scale)
 
     @property
     def variance(self):
-        left = self.left_scale
-        right = self.right_scale
-        total = left + right
-        p = left / total
-        q = right / total
-        return p * left**2 + q * right**2 + p * q * total**2
+        return self.left_scale**2 + self.right_scale**2
 
 
 class SoftAsymmetricLaplace(TorchDistribution):
@@ -140,13 +134,13 @@ class SoftAsymmetricLaplace(TorchDistribution):
         return self.scale * self.softness
 
     def expand(self, batch_shape, _instance=None):
-        new = self._get_checked_instance(AsymmetricLaplace, _instance)
+        new = self._get_checked_instance(SoftAsymmetricLaplace, _instance)
         batch_shape = torch.Size(batch_shape)
         new.loc = self.loc.expand(batch_shape)
         new.scale = self.scale.expand(batch_shape)
         new.asymmetry = self.asymmetry.expand(batch_shape)
         new.softness = self.softness.expand(batch_shape)
-        super(AsymmetricLaplace, new).__init__(batch_shape, validate_args=False)
+        super(SoftAsymmetricLaplace, new).__init__(batch_shape, validate_args=False)
         new._validate_args = self._validate_args
         return new
 
@@ -189,17 +183,11 @@ class SoftAsymmetricLaplace(TorchDistribution):
 
     @property
     def mean(self):
-        total_scale = self.left_scale + self.right_scale
-        return self.loc + (self.right_scale**2 - self.left_scale**2) / total_scale
+        return self.loc + (self.right_scale - self.left_scale)
 
     @property
     def variance(self):
-        left = self.left_scale
-        right = self.right_scale
-        total = left + right
-        p = left / total
-        q = right / total
-        return p * left**2 + q * right**2 + p * q * total**2 + self.soft_scale**2
+        return self.left_scale**2 + self.right_scale**2 + self.soft_scale**2
 
 
 def _logerfc(x):

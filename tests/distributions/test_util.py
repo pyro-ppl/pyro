@@ -19,6 +19,7 @@ from pyro.distributions.util import (
     weakmethod,
 )
 from pyro.nn.module import PyroModule, PyroParam, PyroSample
+from pyro.util import torch_jit_trace
 from tests.common import assert_equal
 
 INF = float("inf")
@@ -219,7 +220,7 @@ def test_detach_jit(shape):
             d = d.expand(shape)
         return detach(d).log_prob(data)
 
-    jit_fn = torch.jit.trace(fn, (loc, scale, data))
+    jit_fn = torch_jit_trace(fn, (loc, scale, data))
 
     expected = fn(loc, scale, data)
     actual = jit_fn(loc, scale, data)
@@ -352,7 +353,7 @@ def test_deep_to_jit(shape):
         y = (data - d.rsample()) / 2
         return d.log_prob(y) + d.entropy()
 
-    jit_fn = torch.jit.trace(fn, (loc, scale, data), check_trace=False)
+    jit_fn = torch_jit_trace(fn, (loc, scale, data), check_trace=False)
 
     # Check value.
     torch.manual_seed(12345)
