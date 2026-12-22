@@ -13,11 +13,18 @@ on:
   release:
     types: [published]
 
+permissions:
+  contents: read
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+      - name: Check that the tag matches the version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: grep -qF "__version__ = \"$TAG\"" pyro/__init__.py
       - name: Set up Python
         uses: actions/setup-python@v6
         with:
@@ -32,3 +39,29 @@ jobs:
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
           password: ${{ secrets.PYPI_API_TOKEN }}
+  sync-master:
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Open pull request to sync master
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # Pull requests are squashed, so master does not share recent history with
+          # dev and merging the tag would conflict. Instead commit the tag's files on
+          # top of master.
+          git fetch --depth=1 origin master
+          commit=$(git commit-tree "HEAD^{tree}" -p FETCH_HEAD -m "Sync master to release $TAG")
+          git push origin "$commit:refs/heads/sync-master-$TAG"
+          url=$(gh pr create --base master --head "sync-master-$TAG" \
+            --title "Sync master to release $TAG" \
+            --body "This makes the files on master identical to release $TAG.")
+          echo "Next, review and merge $url" >> "$GITHUB_STEP_SUMMARY"

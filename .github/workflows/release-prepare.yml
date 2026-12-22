@@ -1,0 +1,50 @@
+# Opens a pull request that bumps Pyro's version. See RELEASING.md.
+name: Prepare release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: New version, e.g. 1.2.3
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: dev
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Bump version
+        run: |
+          pip install packaging
+          python scripts/prepare_release.py "$VERSION"
+      - name: Check that the version is not tagged yet
+        run: |
+          if [ -n "$(git ls-remote origin "refs/tags/$VERSION")" ]; then
+            echo "::error::Tag $VERSION already exists"
+            exit 1
+          fi
+      - name: Open pull request
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "bump-to-$VERSION"
+          git commit -am "Bump to version $VERSION"
+          git push origin "bump-to-$VERSION"
+          url=$(gh pr create --base dev --head "bump-to-$VERSION" \
+            --title "Bump to version $VERSION" \
+            --body "Merging this pull request creates a draft release for $VERSION. See RELEASING.md for the next steps.")
+          echo "Next, review and merge $url" >> "$GITHUB_STEP_SUMMARY"

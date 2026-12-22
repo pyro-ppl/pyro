@@ -1,0 +1,74 @@
+# Creates a draft release after a version bump is merged. See RELEASING.md.
+name: Draft release
+
+on:
+  push:
+    branches: [dev]
+    paths: [pyro/__init__.py]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      is_new: ${{ steps.version.outputs.is_new }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Get version
+        id: version
+        run: |
+          version=$(sed -n 's/^__version__ = "\([^"]*\)".*/\1/p' pyro/__init__.py)
+          test -n "$version"
+          if [ -n "$(git ls-remote origin "refs/tags/$version")" ]; then
+            echo "Version $version is already tagged, so there is nothing to release."
+            is_new=false
+          else
+            is_new=true
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "is_new=$is_new" >> "$GITHUB_OUTPUT"
+      - name: Build package
+        if: steps.version.outputs.is_new == 'true'
+        run: |
+          pip install build
+          python -m build
+      - name: Test package with the latest PyTorch
+        if: steps.version.outputs.is_new == 'true'
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install torch --index-url https://download.pytorch.org/whl/cpu
+          "$RUNNER_TEMP/venv/bin/pip" install dist/*.whl
+          # Run outside of the repo to test the installed package.
+          cp scripts/smoke_test.py "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP"
+          venv/bin/python smoke_test.py "$VERSION"
+  draft:
+    needs: build
+    if: needs.build.outputs.is_new == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Create draft release
+        run: |
+          if gh release view "$VERSION" > /dev/null 2>&1; then
+            echo "::error::A release for $VERSION already exists. Delete the draft and rerun this job to recreate it."
+            exit 1
+          fi
+          # GitHub creates the tag when the draft is published.
+          url=$(gh release create "$VERSION" --draft --target "$GITHUB_SHA" \
+            --title "$VERSION" --generate-notes)
+          echo "Next, check that CI passed on dev, then edit and publish the [draft release]($url)." >> "$GITHUB_STEP_SUMMARY"
