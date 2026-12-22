@@ -213,7 +213,6 @@ class SineBivariateVonMises(TorchDistribution):
         corr = corr.reshape(-1, 1)
         eig = eig.view(2, -1)
         b0 = b0.view(-1)
-        phi_den = log_I1(0, conc[1]).view(-1, 1)
         lengths = torch.arange(total, device=conc.device).view(1, -1)
 
         while torch.any(missing > 0) and max_iter:
@@ -225,18 +224,18 @@ class SineBivariateVonMises(TorchDistribution):
             x = (
                 torch.distributions.Normal(0.0, torch.rsqrt(1 + 2 * curr_eig / curr_b0))
                 .sample((missing[missing > 0].min(),))
-                .view(2, -1, missing[missing > 0].min())
+                .permute(1, 2, 0)
             )
             x /= x.norm(dim=0)[None, ...]  # Angular Central Gaussian distribution
 
-            lf = (
-                curr_conc[0] * (x[0] - 1)
-                + eigmin[missing > 0]
-                + log_I1(
-                    0, torch.sqrt(curr_conc[1] ** 2 + (curr_corr * x[1]) ** 2)
-                ).squeeze(0)
-                - phi_den[missing > 0]
+            # log(I0(z) / I0(conc[1])), using I0(z) = i0e(z) * exp(z) for z > 0
+            z = torch.sqrt(curr_conc[1] ** 2 + (curr_corr * x[1]) ** 2)
+            log_I0_ratio = (
+                torch.special.i0e(z).log()
+                - torch.special.i0e(curr_conc[1]).log()
+                + (z - curr_conc[1])
             )
+            lf = curr_conc[0] * (x[0] - 1) + eigmin[missing > 0] + log_I0_ratio
             assert lf.shape == ((missing > 0).sum(), missing[missing > 0].min())
 
             lg_inv = (
