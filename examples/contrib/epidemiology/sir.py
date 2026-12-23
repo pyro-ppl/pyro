@@ -334,7 +334,7 @@ def main(args):
 
 
 if __name__ == "__main__":
-    assert pyro.__version__.startswith("1.9.2")
+    assert pyro.__version__.startswith("1.9.3")
     parser = argparse.ArgumentParser(
         description="Compartmental epidemiology modeling using HMC"
     )
@@ -381,7 +381,10 @@ if __name__ == "__main__":
     parser.add_argument("--double", action="store_true", default=True)
     parser.add_argument("--single", action="store_false", dest="double")
     parser.add_argument("--cuda", action="store_true")
-    parser.add_argument("--jit", action="store_true", default=True)
+    # PyTorch 2.16 removed torch.jit.trace, so --jit needs an older version.
+    parser.add_argument(
+        "--jit", action="store_true", default=hasattr(torch.jit, "trace")
+    )
     parser.add_argument("--nojit", action="store_false", dest="jit")
     parser.add_argument("--verbose", action="store_true")
     parser.add_argument("--plot", action="store_true")

@@ -35,7 +35,7 @@ from pyro.infer import SVI, Trace_ELBO
 from pyro.infer.util import torch_item
 from pyro.nn import PyroModule
 from pyro.optim import ClippedAdam
-from pyro.util import torch_isnan
+from pyro.util import torch_isnan, torch_jit_trace_module
 
 logger = logging.getLogger(__name__)
 
@@ -658,5 +658,5 @@ class CEVAE(nn.Module):
         fake_x = torch.randn(2, self.feature_dim)
         with pyro.validation_enabled(False):
             # Disable check_trace due to nondeterministic nodes.
-            result = torch.jit.trace_module(self, {"ite": (fake_x,)}, check_trace=False)
+            result = torch_jit_trace_module(self, {"ite": (fake_x,)}, check_trace=False)
         return result

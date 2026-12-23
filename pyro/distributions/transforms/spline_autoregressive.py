@@ -244,7 +244,17 @@ def spline_autoregressive(
     if hidden_dims is None:
         hidden_dims = [input_dim * 10, input_dim * 10]
 
-    param_dims = [count_bins, count_bins, count_bins - 1, count_bins]
+    if order == "linear":
+        param_dims = [count_bins, count_bins, count_bins - 1, count_bins]
+    elif order == "quadratic":
+        param_dims = [count_bins, count_bins, count_bins - 1]
+    else:
+        raise ValueError(
+            "Keyword argument 'order' must be one of ['linear', 'quadratic'], but '{}' was found!".format(
+                order
+            )
+        )
+
     arn = AutoRegressiveNN(input_dim, hidden_dims, param_dims=param_dims)
     return SplineAutoregressive(
         input_dim, arn, count_bins=count_bins, bound=bound, order=order
@@ -280,7 +290,17 @@ def conditional_spline_autoregressive(
     if hidden_dims is None:
         hidden_dims = [input_dim * 10, input_dim * 10]
 
-    param_dims = [count_bins, count_bins, count_bins - 1, count_bins]
+    if order == "linear":
+        param_dims = [count_bins, count_bins, count_bins - 1, count_bins]
+    elif order == "quadratic":
+        param_dims = [count_bins, count_bins, count_bins - 1]
+    else:
+        raise ValueError(
+            "Keyword argument 'order' must be one of ['linear', 'quadratic'], but '{}' was found!".format(
+                order
+            )
+        )
+
     arn = ConditionalAutoRegressiveNN(
         input_dim, context_dim, hidden_dims, param_dims=param_dims
     )

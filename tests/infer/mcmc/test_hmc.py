@@ -13,6 +13,7 @@ import pyro.distributions as dist
 from pyro.infer.mcmc import NUTS
 from pyro.infer.mcmc.api import MCMC
 from pyro.infer.mcmc.hmc import HMC
+from pyro.util import torch_jit_trace
 from tests.common import assert_close, assert_equal
 
 logger = logging.getLogger(__name__)
@@ -314,7 +315,7 @@ def test_unnormalized_normal(kernel, jit):
         return 0.5 * torch.sum(((params["z"] - true_mean) / true_std) ** 2)
 
     potential_fn = (
-        potential_energy if not jit else torch.jit.trace(potential_energy, init_params)
+        potential_energy if not jit else torch_jit_trace(potential_energy, init_params)
     )
     hmc_kernel = kernel(model=None, potential_fn=potential_fn)
 
@@ -345,7 +346,7 @@ def test_singular_matrix_catch(jit, op):
 
     init_params = {"cov": torch.eye(3)}
     potential_fn = (
-        potential_energy if not jit else torch.jit.trace(potential_energy, init_params)
+        potential_energy if not jit else torch_jit_trace(potential_energy, init_params)
     )
     hmc_kernel = HMC(
         potential_fn=potential_fn, adapt_step_size=False, num_steps=10, step_size=1e-20

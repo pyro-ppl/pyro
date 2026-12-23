@@ -23,7 +23,7 @@ from pyro.ops.contract import contract_to_tensor
 from pyro.ops.integrator import potential_grad
 from pyro.poutine.subsample_messenger import _Subsample
 from pyro.poutine.util import prune_subsample_sites
-from pyro.util import check_site_shape, ignore_jit_warnings
+from pyro.util import check_site_shape, ignore_jit_warnings, torch_jit_trace
 
 
 class TraceTreeEvaluator:
@@ -306,7 +306,7 @@ class _PEMaker:
 
             if skip_jit_warnings:
                 _pe_jit = ignore_jit_warnings()(_pe_jit)
-            self._compiled_fn = torch.jit.trace(_pe_jit, vals, **jit_options)
+            self._compiled_fn = torch_jit_trace(_pe_jit, vals, **jit_options)
 
             result = self._compiled_fn(*vals)
             for v in tmp:
@@ -406,7 +406,7 @@ def initialize_model(
         optimized executable trace in the integrator.
     :param dict jit_options: A dictionary contains optional arguments for
         :func:`torch.jit.trace` function.
-    :param bool ignore_jit_warnings: Flag to ignore warnings from the JIT
+    :param bool skip_jit_warnings: Flag to ignore warnings from the JIT
         tracer when ``jit_compile=True``. Default is False.
     :param int num_chains: Number of parallel chains. If `num_chains > 1`,
         the returned `initial_params` will be a list with `num_chains` elements.

@@ -5,11 +5,9 @@ import argparse
 import warnings
 import weakref
 
-import torch
-
 import pyro
 import pyro.poutine as poutine
-from pyro.util import ignore_jit_warnings, optional, timed
+from pyro.util import ignore_jit_warnings, optional, timed, torch_jit_trace
 
 
 def _hash(value, allow_id):
@@ -104,7 +102,7 @@ class CompiledFunction:
             with pyro.validation_enabled(False):
                 time_compilation = self.jit_options.pop("time_compilation", False)
                 with optional(timed(), time_compilation) as t:
-                    self.compiled[key] = torch.jit.trace(
+                    self.compiled[key] = torch_jit_trace(
                         compiled, params_and_args, **self.jit_options
                     )
                 if time_compilation:
@@ -150,7 +148,7 @@ def trace(fn=None, ignore_warnings=False, jit_options=None):
             return tr.log_prob_sum()
 
     :param callable fn: The function to be traced.
-    :param bool ignore_warnins: Whether to ignore jit warnings.
+    :param bool ignore_warnings: Whether to ignore jit warnings.
     :param dict jit_options: Optional dict of options to pass to
         :func:`torch.jit.trace` , e.g. ``{"optimize": False}``.
     """

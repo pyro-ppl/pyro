@@ -24,6 +24,7 @@ import numpy as np
 import torch
 
 from pyro.distributions import validation_enabled
+from pyro.util import torch_jit_trace
 
 # Pyro keeps track of two kinds of global state:
 # i)  The effect handler stack, which enables non-standard interpretations of
@@ -399,7 +400,7 @@ class JitTrace_ELBO:
             with validation_enabled(False), warnings.catch_warnings():
                 if self.ignore_jit_warnings:
                     warnings.filterwarnings("ignore", category=torch.jit.TracerWarning)
-                self._compiled = torch.jit.trace(
+                self._compiled = torch_jit_trace(
                     compiled, params_and_args, check_trace=False
                 )
 
