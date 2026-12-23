@@ -1246,10 +1246,19 @@ class AutoDiscreteParallel(AutoGuide):
         for site, Dist, param_spec in self._discrete_sites:
             name = site["name"]
             for param_name, param_init, param_constraint in param_spec:
+                event_dim = param_constraint.event_dim
+                # If subsampling, repeat param_init to full size.
+                for frame in site["cond_indep_stack"]:
+                    full_size = frame.full_size or frame.size
+                    if full_size != frame.size:
+                        dim = frame.dim - event_dim
+                        param_init = periodic_repeat(
+                            param_init, full_size, dim
+                        ).contiguous()
                 deep_setattr(
                     self,
                     "{}_{}".format(name, param_name),
-                    PyroParam(param_init, constraint=param_constraint),
+                    PyroParam(param_init, param_constraint, event_dim),
                 )
 
     def forward(self, *args, **kwargs):
@@ -1272,15 +1281,19 @@ class AutoDiscreteParallel(AutoGuide):
         result = {}
         for site, Dist, param_spec in self._discrete_sites:
             name = site["name"]
-            dist_params = {
-                param_name: operator.attrgetter("{}_{}".format(name, param_name))(self)
-                for param_name, param_init, param_constraint in param_spec
-            }
-            discrete_dist = Dist(**dist_params)
 
             with ExitStack() as stack:
                 for frame in self._cond_indep_stacks[name]:
                     stack.enter_context(plates[frame.name])
+
+                # Read params inside the plates so that they are subsampled.
+                dist_params = {
+                    param_name: operator.attrgetter("{}_{}".format(name, param_name))(
+                        self
+                    )
+                    for param_name, param_init, param_constraint in param_spec
+                }
+                discrete_dist = Dist(**dist_params)
                 result[name] = pyro.sample(
                     name, discrete_dist, infer={"enumerate": "parallel"}
                 )

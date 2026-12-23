@@ -614,6 +614,52 @@ def test_discrete_parallel(continuous_class):
     assert np.isfinite(loss), loss
 
 
+@pytest.mark.parametrize("use_create_plates", [False, True])
+@pytest.mark.parametrize(
+    "Dist, event_shape",
+    [(dist.Bernoulli, ()), (dist.Categorical, (3,)), (dist.OneHotCategorical, (3,))],
+)
+def test_discrete_parallel_subsample(Dist, event_shape, use_create_plates):
+    def create_plates():
+        return [
+            pyro.plate("rows", 4, dim=-2),
+            pyro.plate("cols", 20, subsample_size=5, dim=-1),
+        ]
+
+    def model():
+        rows, cols = create_plates()
+        with cols:
+            pyro.sample("x", Dist(torch.full(event_shape, 0.5)))
+            with rows:
+                pyro.sample("y", Dist(torch.full(event_shape, 0.5)))
+
+    guide = AutoDiscreteParallel(
+        model, create_plates=create_plates if use_create_plates else None
+    )
+    guide()
+    assert guide.x_probs.shape == (20,) + event_shape
+    assert guide.y_probs.shape == (4, 20) + event_shape
+
+    elbo = TraceEnum_ELBO(max_plate_nesting=2)
+    loss = elbo.loss_and_grads(model, guide)
+    assert np.isfinite(loss), loss
+
+
+def test_discrete_parallel_subsample_learns_each_row():
+    data = torch.tensor([0.0, 1.0] * 4)
+
+    def model():
+        with pyro.plate("data", len(data), subsample_size=3) as ind:
+            x = pyro.sample("x", dist.Categorical(torch.ones(2)))
+            pyro.sample("obs", dist.Normal(x.type_as(data), 0.1), obs=data[ind])
+
+    guide = AutoDiscreteParallel(model)
+    svi = SVI(model, guide, Adam({"lr": 0.1}), TraceEnum_ELBO(max_plate_nesting=1))
+    for _ in range(200):
+        svi.step()
+    assert_close(guide.x_probs[:, 1], data, atol=0.1)
+
+
 @pytest.mark.parametrize(
     "auto_class",
     [
