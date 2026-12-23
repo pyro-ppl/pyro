@@ -71,3 +71,28 @@ def test_EKFState_with_NcvContinuous():
     assert dz.shape == (measurement.dimension,)
     assert S.shape == (measurement.dimension, measurement.dimension)
     assert_not_equal(ekf_state3.mean, ekf_state2.mean, prec=1e-5)
+
+
+def test_EKFState_predict_with_frame_num():
+    d = 3
+    ncp = NcpContinuous(dimension=d, sv2=2.0)
+    x = torch.rand(d)
+    P = torch.eye(d)
+    dt = 2.0
+
+    # A state that is indexed by discrete frame number only.
+    ekf_state1 = EKFState(ncp, x, P, frame_num=0)
+    ekf_state2 = ekf_state1.predict(dt=dt, destination_frame_num=1)
+    assert ekf_state2.time is None
+    assert ekf_state2.frame_num == 1
+
+    # The prediction should agree with that of a state indexed by time.
+    expected = EKFState(ncp, x, P, time=0.0).predict(dt=dt)
+    assert_equal(ekf_state2.mean, expected.mean, prec=1e-5)
+    assert_equal(ekf_state2.cov, expected.cov, prec=1e-5)
+
+    measurement = PositionMeasurement(mean=torch.rand(d), cov=torch.eye(d), frame_num=1)
+    ekf_state3, (dz, S) = ekf_state2.update(measurement)
+    assert ekf_state3.frame_num == 1
+    assert dz.shape == (measurement.dimension,)
+    assert S.shape == (measurement.dimension, measurement.dimension)
