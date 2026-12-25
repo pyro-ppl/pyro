@@ -928,10 +928,12 @@ class GammaGaussianHMM(HiddenMarkovModel):
             gamma_dist.concentration, gamma_dist.rate, validate_args=self._validate_args
         )
         # Conditional of last state on unit scale
-        scale_tril = safe_cholesky(logp.precision)
-        loc = cholesky_solve(logp.info_vec.unsqueeze(-1), scale_tril).squeeze(-1)
+        precision = logp.precision
+        loc = cholesky_solve(
+            logp.info_vec.unsqueeze(-1), safe_cholesky(precision)
+        ).squeeze(-1)
         mvn = MultivariateNormal(
-            loc, scale_tril=scale_tril, validate_args=self._validate_args
+            loc, precision_matrix=precision, validate_args=self._validate_args
         )
         return scale_post, mvn
 

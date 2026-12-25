@@ -737,6 +737,33 @@ def test_gamma_gaussian_hmm_shape(
     assert final.event_shape == (hidden_dim,)
 
 
+@pytest.mark.parametrize("batch_shape", [(), (4,), (3, 2)], ids=str)
+@pytest.mark.parametrize("obs_dim", [1, 2])
+@pytest.mark.parametrize("hidden_dim", [1, 3])
+@pytest.mark.parametrize("num_steps", [1, 4])
+def test_gamma_gaussian_hmm_filter(batch_shape, num_steps, hidden_dim, obs_dim):
+    scale_dist = random_gamma(batch_shape)
+    init_dist = random_mvn(batch_shape, hidden_dim)
+    trans_mat = torch.randn(batch_shape + (num_steps, hidden_dim, hidden_dim))
+    trans_dist = random_mvn(batch_shape + (num_steps,), hidden_dim)
+    obs_mat = torch.randn(batch_shape + (num_steps, hidden_dim, obs_dim))
+    obs_dist = random_mvn(batch_shape + (num_steps,), obs_dim)
+    args = init_dist, trans_mat, trans_dist, obs_mat, obs_dist
+    d = dist.GammaGaussianHMM(scale_dist, *args)
+    data = obs_dist.sample()
+    mixing, final = d.filter(data)
+
+    # Conditioned on unit scale, the model is a GaussianHMM.
+    expected = dist.GaussianHMM(*args).filter(data)
+    assert_close(final.loc, expected.loc, atol=1e-4, rtol=1e-4)
+    assert_close(
+        final.covariance_matrix, expected.covariance_matrix, atol=1e-4, rtol=1e-4
+    )
+    assert_close(
+        mixing.concentration, scale_dist.concentration + 0.5 * num_steps * obs_dim
+    )
+
+
 @pytest.mark.parametrize("sample_shape", [(), (5,)], ids=str)
 @pytest.mark.parametrize("batch_shape", [(), (4,), (3, 2)], ids=str)
 @pytest.mark.parametrize("obs_dim", [1, 2])
