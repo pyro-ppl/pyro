@@ -171,6 +171,15 @@ class PyroOptim:
         from a previous call to get_state()
         """
         self._state_waiting_to_be_consumed.update(state_dict)
+        param_store = pyro.get_param_store()
+        for param, optimizer in self.optim_objs.items():
+            param_name = param_store.param_name(param)
+            if (
+                param_name is not None
+                and param_name in self._state_waiting_to_be_consumed
+            ):
+                state = self._state_waiting_to_be_consumed.pop(param_name)
+                _load_state_dict(optimizer, state)
 
     def save(self, filename: str) -> None:
         """
