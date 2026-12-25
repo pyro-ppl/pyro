@@ -90,13 +90,14 @@ class Sylvester(Householder):
     # Construct orthonomal matrix using Householder flow
     def Q(self, x):
         u = self.u()
-        partial_Q = torch.eye(
+        identity = torch.eye(
             self.input_dim, dtype=x.dtype, layout=x.layout, device=x.device
-        ) - 2.0 * torch.outer(u[0], u[0])
+        )
+        partial_Q = identity - 2.0 * torch.outer(u[0], u[0])
 
         for idx in range(1, self.u_unnormed.size(-2)):
             partial_Q = torch.matmul(
-                partial_Q, torch.eye(self.input_dim) - 2.0 * torch.outer(u[idx], u[idx])
+                partial_Q, identity - 2.0 * torch.outer(u[idx], u[idx])
             )
 
         return partial_Q
@@ -122,8 +123,10 @@ class Sylvester(Householder):
         A = torch.matmul(Q, R)
         B = torch.matmul(S, Q.t())
 
-        preactivation = torch.matmul(x, B) + self.b
-        y = x + torch.matmul(self.tanh(preactivation), A)
+        # NOTE: x is a batch of row vectors, so A and B are multiplied from the right
+        # and need to be transposed
+        preactivation = torch.matmul(x, B.t()) + self.b
+        y = x + torch.matmul(self.tanh(preactivation), A.t())
 
         self._cached_logDetJ = torch.log1p(
             self.dtanh_dx(preactivation) * R.diagonal() * S.diagonal() + 1e-8
