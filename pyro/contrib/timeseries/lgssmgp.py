@@ -213,7 +213,7 @@ class GenericLGSSMWithGPNoiseModel(TimeSeriesModel):
             filtering_state.loc[: self.full_gp_state_dim].unsqueeze(-2),
             gp_trans_matrix[..., self.obs_selector],
         ).squeeze(-2)
-        predicted_mean = predicted_mean1 + predicted_mean2
+        predicted_mean = predicted_mean1 + predicted_mean2 + self.obs_loc
 
         # first compute the contributions from filtering_state.covariance_matrix: z-space and gp
         fs_cov = filtering_state.covariance_matrix

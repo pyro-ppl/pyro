@@ -112,7 +112,7 @@ class GenericLGSSM(TimeSeriesModel):
         """
         N_trans_matrix = repeated_matmul(self.trans_matrix, N_timesteps)
         N_trans_obs = torch.matmul(N_trans_matrix, self.obs_matrix)
-        predicted_mean = torch.matmul(filtering_state.loc, N_trans_obs)
+        predicted_mean = torch.matmul(filtering_state.loc, N_trans_obs) + self.obs_loc
 
         # first compute the contribution from filtering_state.covariance_matrix
         predicted_covar1 = torch.matmul(
