@@ -169,3 +169,17 @@ def test_dependent_matern_gp(obs_dim):
         + wiener_cov
     )
     assert_equal(expected_zero, torch.zeros(gp.full_state_dim, gp.full_state_dim))
+
+
+def test_dependent_matern_gp_forecast_noise_is_diagonal():
+    gp = DependentMaternGP(
+        obs_dim=3, obs_noise_scale_init=torch.tensor([0.2, 0.5, 1.0])
+    )
+    targets = torch.randn(7, 3)
+    dts = torch.tensor([0.5, 2.0])
+    covar = gp.forecast(targets, dts).covariance_matrix
+    _, noiseless_covar = gp._forecast(
+        dts, gp._filter(targets), include_observation_noise=False
+    )
+    obs_noise = gp.obs_noise_scale.pow(2.0).diag_embed()
+    assert_equal(covar - noiseless_covar, obs_noise.expand(2, 3, 3), prec=1e-5)

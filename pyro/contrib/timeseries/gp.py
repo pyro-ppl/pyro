@@ -542,9 +542,8 @@ class DependentMaternGP(TimeSeriesModel):
         )
 
         if include_observation_noise:
-            predicted_function_covar = (
-                predicted_function_covar + self.obs_noise_scale.pow(2.0)
-            )
+            obs_noise = self.obs_noise_scale.pow(2.0).diag_embed()
+            predicted_function_covar = predicted_function_covar + obs_noise
 
         return predicted_mean, predicted_function_covar
 
