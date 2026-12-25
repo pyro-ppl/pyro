@@ -23,6 +23,40 @@ except ImportError:
     pytestmark = pytest.mark.skip(reason="funsor is not installed")
 
 
+@pytest.mark.parametrize("history", [0, 1, 2])
+def test_vectorized_markov_index_string(monkeypatch, history):
+    size = 4
+    vectorized_indices = []
+
+    def model():
+        data = torch.arange(size)
+        for i in pyro.vectorized_markov(name="time", size=size, history=history):
+            if isinstance(i, torch.Tensor):
+                vectorized_indices.append(i)
+                expected = torch.arange(i[0], i[0] + len(i))
+                assert torch.equal(i, expected)
+                assert type(data[i]) is torch.Tensor
+                assert type(i - 1) is torch.Tensor
+                assert type(i + 1) is torch.Tensor
+                assert type(i.clone()) is torch.Tensor
+                assert type(i.max()) is torch.Tensor
+            pyro.sample(f"x_{i}", dist.Normal(0, 1))
+
+    def fail_tensor_string(tensor, *, tensor_contents=None):
+        raise AssertionError("unexpected tensor string conversion")
+
+    with pyro_backend("contrib.funsor"):
+        monkeypatch.setattr(torch._tensor_str, "_str", fail_tensor_string)
+        tr = handlers.trace(model).get_trace()
+
+    expected_names = [f"x_{i}" for i in range(history)] + [
+        f"x_{slice(i, size - history + i)}" for i in range(history + 1)
+    ]
+    actual_names = [name for name, site in tr.nodes.items() if site["type"] == "sample"]
+    assert actual_names == expected_names
+    assert len(vectorized_indices) == history + 1
+
+
 #     x[t-1] --> x[t] --> x[t+1]
 #        |        |         |
 #        V        V         V
