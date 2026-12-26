@@ -133,9 +133,10 @@ class EnergyDistance:
                         raise ValueError(
                             "EnergyDistance requires fully reparametrized guides"
                         )
-            for trace in model_trace.nodes.values():
+            for site in model_trace.nodes.values():
                 if site["type"] == "sample":
-                    if site["is_observed"]:
+                    # Skip sites without data, e.g. pyro.factor() statements.
+                    if site["is_observed"] and site["value"].numel():
                         warn_if_nan(site["value"], site["name"])
                         if not getattr(site["fn"], "has_rsample", False):
                             raise ValueError(
