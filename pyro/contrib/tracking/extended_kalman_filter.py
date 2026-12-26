@@ -115,7 +115,7 @@ class EKFState:
         assert (dt is None) ^ (destination_time is None)
         if dt is None:
             dt = destination_time - self._time
-        elif destination_time is None:
+        elif destination_time is None and self._time is not None:
             destination_time = self._time + dt
         pred_mean = self._dynamic_model(self._mean, dt)
 
