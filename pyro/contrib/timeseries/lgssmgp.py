@@ -215,21 +215,15 @@ class GenericLGSSMWithGPNoiseModel(TimeSeriesModel):
         ).squeeze(-2)
         predicted_mean = predicted_mean1 + predicted_mean2 + self.obs_loc
 
-        # first compute the contributions from filtering_state.covariance_matrix: z-space and gp
-        fs_cov = filtering_state.covariance_matrix
-        predicted_covar1z = torch.matmul(
-            N_trans_obs.transpose(-1, -2),
-            torch.matmul(
-                fs_cov[self.full_gp_state_dim :, self.full_gp_state_dim :], N_trans_obs
-            ),
-        )  # N O O
-        gp_trans = gp_trans_matrix[..., self.obs_selector]
-        predicted_covar1gp = torch.matmul(
-            gp_trans.transpose(-1, -2),
-            torch.matmul(
-                fs_cov[: self.full_gp_state_dim :, : self.full_gp_state_dim], gp_trans
-            ),
+        # first compute the contribution from filtering_state.covariance_matrix. The z-space
+        # and gp states are correlated after filtering, so they are propagated jointly.
+        full_trans_obs = torch.cat(
+            [gp_trans_matrix[..., self.obs_selector], N_trans_obs], dim=-2
         )
+        predicted_covar1 = torch.matmul(
+            full_trans_obs.transpose(-1, -2),
+            torch.matmul(filtering_state.covariance_matrix, full_trans_obs),
+        )  # N O O
 
         # next compute the contribution from process noise that is injected at each timestep.
         # (we need to do a cumulative sum to integrate across time for the z-state contribution)
@@ -243,10 +237,7 @@ class GenericLGSSMWithGPNoiseModel(TimeSeriesModel):
         )  # N O O
 
         predicted_covar = (
-            predicted_covar1z
-            + predicted_covar1gp
-            + gp_process_covar
-            + torch.cumsum(predicted_covar2z, dim=0)
+            predicted_covar1 + gp_process_covar + torch.cumsum(predicted_covar2z, dim=0)
         )
 
         if include_observation_noise:

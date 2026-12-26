@@ -111,3 +111,31 @@ def test_generic_lgssm_forecast(model_class, state_dim, obs_dim, T):
     assert_equal(actual_cov[0], predicted_covar1)
     assert_equal(actual_cov[1], predicted_covar2)
     assert_equal(actual_cov[2], predicted_covar3)
+
+
+def test_gp_noise_model_forecast_matches_conditioning():
+    T, S, obs_dim = 6, 3, 2
+    torch.manual_seed(0)
+    model = GenericLGSSMWithGPNoiseModel(obs_dim=obs_dim, state_dim=3).double()
+    targets = torch.randn(T, obs_dim).double()
+
+    # recover the joint Gaussian over T + S steps from log_prob and condition on the first T
+    x = torch.zeros((T + S) * obs_dim).double().requires_grad_()
+    (grad,) = torch.autograd.grad(
+        model.log_prob(x.reshape(T + S, obs_dim)), x, create_graph=True
+    )
+    precision = -torch.stack(
+        [torch.autograd.grad(g, x, retain_graph=True)[0] for g in grad]
+    )
+    covar = torch.linalg.inv(precision)
+    n = T * obs_dim
+    gain = covar[n:, :n] @ torch.linalg.inv(covar[:n, :n])
+    loc = gain @ targets.reshape(-1)
+    covar = covar[n:, n:] - gain @ covar[:n, n:]
+
+    actual = model.forecast(targets, S)
+
+    assert_equal(actual.loc.reshape(-1), loc, prec=1e-6)
+    for s in range(S):
+        block = slice(s * obs_dim, (s + 1) * obs_dim)
+        assert_equal(actual.covariance_matrix[s], covar[block, block], prec=1e-6)
