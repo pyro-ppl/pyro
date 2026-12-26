@@ -80,9 +80,10 @@ class AutoGuide(PyroModule):
 
     def __getstate__(self):
         # Do not pickle weakrefs.
-        self._model = None
-        self.master = None
-        return getattr(super(), "__getstate__", self.__dict__.copy)()
+        state = getattr(super(), "__getstate__", lambda: self.__dict__)().copy()
+        state["_model"] = None
+        state["master"] = None
+        return state
 
     def __setstate__(self, state):
         getattr(super(), "__setstate__", self.__dict__.update)(state)

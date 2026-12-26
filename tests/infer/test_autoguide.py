@@ -1,6 +1,7 @@
 # Copyright (c) 2017-2019 Uber Technologies, Inc.
 # SPDX-License-Identifier: Apache-2.0
 
+import copy
 import functools
 import io
 import warnings
@@ -504,6 +505,42 @@ def test_serialization(auto_class, jit):
     for name, expected in expected_params.items():
         actual = actual_params[name]
         assert_equal(actual, expected)
+
+
+def _torch_save(guide):
+    torch.save(guide, io.BytesIO())
+
+
+@pytest.mark.parametrize("copy_fn", [copy.deepcopy, _torch_save])
+@pytest.mark.parametrize("num_steps", [0, 1])
+def test_copy_preserves_guide_list(copy_fn, num_steps):
+    data = torch.randn(10)
+
+    def model():
+        loc = pyro.sample("loc", dist.Normal(0, 1))
+        with pyro.plate("data", 10, subsample_size=5) as ind:
+            x = pyro.sample("x", dist.Normal(loc, 1))
+            y = pyro.sample("y", dist.Normal(0, 1))
+            pyro.sample("obs", dist.Normal(x + y, 1), obs=data[ind])
+
+    # The parts share the subsampled plate through their master.
+    guide = AutoGuideList(model)
+    guide.append(AutoNormal(poutine.block(model, expose=["loc", "x"])))
+    guide.append(AutoDelta(poutine.block(model, expose=["y"])))
+    svi = SVI(model, guide, Adam({"lr": 0.01}), Trace_ELBO())
+    for _ in range(num_steps):
+        svi.step()
+
+    copy_fn(guide)
+    svi.step()
+
+
+@pytest.mark.parametrize("copy_fn", [copy.deepcopy, _torch_save])
+def test_copy_preserves_laplace_approximation(copy_fn):
+    guide = AutoLaplaceApproximation(serialization_model)
+    guide()
+    copy_fn(guide)
+    guide.laplace_approximation()
 
 
 def AutoGuideList_x(model):
