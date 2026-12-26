@@ -8,6 +8,18 @@ import pyro.distributions as dist
 from tests.common import assert_close
 
 
+@pytest.mark.parametrize("mask", [False, True])
+def test_masked_conjugate_update_bool(mask):
+    f = dist.Beta(torch.tensor([[2.0], [3.0]]), 1.0)
+    g = dist.Beta(torch.tensor([2.0, 3.0, 4.0]), 1.0)
+    actual, log_normalizer = f.mask(mask).conjugate_update(g)
+    expected, expected_log_normalizer = f.mask(torch.tensor(mask)).conjugate_update(g)
+
+    x = torch.tensor(0.5)
+    assert_close(actual.log_prob(x), expected.log_prob(x))
+    torch.testing.assert_close(log_normalizer, expected_log_normalizer)
+
+
 @pytest.mark.parametrize("sample_shape", [(), (4,), (3, 2)], ids=str)
 @pytest.mark.parametrize("batch_shape", [(), (4,), (3, 2)], ids=str)
 def test_beta_binomial(sample_shape, batch_shape):
