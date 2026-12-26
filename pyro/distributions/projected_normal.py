@@ -140,6 +140,10 @@ def _log_negative_moment(t, n, num_terms=30):
     # J_k / J_(k-1) = k / (s + J_(k+1) / J_k), which we evaluate as a
     # continued fraction by backward recurrence, starting from the fixed point
     # of the recurrence to speed up convergence.
+    # Half precision runs in float32, since erfcx has no CPU kernel for it.
+    dtype = t.dtype
+    if dtype in (torch.float16, torch.bfloat16):
+        t = t.float()
     s = t.neg()
     result = (
         s.square().mul(-0.5) - math.log(2) + torch.special.erfcx(s * 0.5**0.5).log()
@@ -149,7 +153,7 @@ def _log_negative_moment(t, n, num_terms=30):
         ratio = k / (s + ratio)
         if k <= n:
             result = result + ratio.log()
-    return result
+    return result.to(dtype)
 
 
 @ProjectedNormal._register_log_prob(dim=2)

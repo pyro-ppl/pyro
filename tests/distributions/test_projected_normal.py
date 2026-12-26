@@ -65,3 +65,25 @@ def test_log_prob_antipode(dtype, dim, strength):
     actual = dist.ProjectedNormal(concentration).log_prob(value).item()
     expected = ANTIPODE_LOG_PROB[dim][strength]
     assert actual == pytest.approx(expected, rel=1e-5)
+
+
+@pytest.mark.parametrize("strength", [1, 3, 10])
+@pytest.mark.parametrize("dim", [2, 3, 4])
+@pytest.mark.parametrize("dtype", [torch.float16, torch.bfloat16], ids=str)
+def test_log_prob_half_precision(dtype, dim, strength):
+    # strength=1 has no points in the far tail, the others do.
+    def log_prob_and_grad(dtype):
+        concentration = torch.zeros(dim, dtype=dtype)
+        concentration[0] = strength
+        concentration.requires_grad_()
+        value = torch.zeros(dim, dtype=dtype)
+        value[0] = -1.0
+        logp = dist.ProjectedNormal(concentration).log_prob(value)
+        logp.backward()
+        return logp.detach(), concentration.grad
+
+    actual, actual_grad = log_prob_and_grad(dtype)
+    expected, expected_grad = log_prob_and_grad(torch.float)
+    assert actual.dtype == actual_grad.dtype == dtype
+    torch.testing.assert_close(actual.float(), expected, rtol=0.02, atol=0)
+    torch.testing.assert_close(actual_grad.float(), expected_grad, rtol=0.02, atol=0)
