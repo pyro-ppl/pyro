@@ -96,7 +96,10 @@ class CoalescentTimes(TorchDistribution):
     def sample(self, sample_shape=torch.Size()):
         shape = self._extended_shape(sample_shape)[:-1]
         leaf_times = self.leaf_times.expand(shape + (-1,))
-        return _sample_coalescent_times(leaf_times)
+        # A coalescent with constant rate r is a unit rate coalescent in the
+        # rescaled time r * t.
+        rate = self.rate.detach().expand(shape).unsqueeze(-1)
+        return _sample_coalescent_times(leaf_times * rate) / rate
 
 
 class CoalescentTimesWithRate(TorchDistribution):
