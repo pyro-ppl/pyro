@@ -113,7 +113,7 @@ class GaussianScaleMixture(TorchDistribution):
             self.component_scale,
             self.categorical.probs,
             which,
-            sample_shape + torch.Size((self.dim,)),
+            self._extended_shape(sample_shape),
             self.coeffs,
         )
 
@@ -123,7 +123,7 @@ class _GSMSample(Function):
     def forward(
         ctx, coord_scale, component_logits, component_scale, pis, which, shape, coeffs
     ):
-        white = coord_scale.new(shape).normal_()
+        white = coord_scale.new_empty(shape).normal_()
         which_component_scale = component_scale[which].unsqueeze(-1)
         z = coord_scale * which_component_scale * white
         ctx.save_for_backward(
@@ -169,11 +169,7 @@ class _GSMSample(Function):
         exponents = -torch.arange(
             1.0, int(dim / 2) + 1.0, 1.0, device=z.device, dtype=z.dtype
         )
-        if z.dim() > 1:
-            r_j_poly = r_sqr_j.unsqueeze(-1).expand(-1, -1, int(dim / 2))  # l j d/2
-        else:
-            r_j_poly = r_sqr_j.unsqueeze(-1).expand(-1, int(dim / 2))  # l j d/2
-        r_j_poly = coeffs * torch.pow(r_j_poly, exponents)
+        r_j_poly = coeffs * torch.pow(r_sqr_j.unsqueeze(-1), exponents)
         Phi_j *= r_j_poly.sum(-1)
         # Eq. 43 odd-D tail term, written with r_sqr_j = r_j**2
         # Power -D/2 appears because Phi_j is later multiplied by z, not r_hat.
