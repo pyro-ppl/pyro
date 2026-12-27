@@ -54,3 +54,19 @@ def test_gamma_poisson(sample_shape, batch_shape):
 
     x = fg.sample(sample_shape)
     assert_close(f.log_prob(x) + g.log_prob(x), fg.log_prob(x) + log_normalizer)
+
+
+@pytest.mark.parametrize("ndims", [1, 2])
+def test_independent(ndims):
+    f = dist.Dirichlet(torch.full((2, 3, 4), 2.0)).to_event(ndims)
+    g = dist.Dirichlet(torch.full((5, 2, 3, 4), 3.0)).to_event(ndims)
+
+    fg, log_normalizer = f.conjugate_update(g)
+    assert fg.batch_shape == g.batch_shape
+    assert fg.event_shape == g.event_shape
+    assert log_normalizer.shape == fg.batch_shape
+
+    x = fg.sample((6,))
+    torch.testing.assert_close(
+        f.log_prob(x) + g.log_prob(x), fg.log_prob(x) + log_normalizer
+    )

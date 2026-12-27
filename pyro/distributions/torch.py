@@ -311,7 +311,7 @@ class Independent(torch.distributions.Independent, TorchDistributionMixin):
         """
         EXPERIMENTAL.
         """
-        n = self.reintepreted_batch_ndims
+        n = self.reinterpreted_batch_ndims
         updated, log_normalizer = self.base_dist.conjugate_update(other.to_event(-n))
         updated = updated.to_event(n)
         log_normalizer = sum_rightmost(log_normalizer, n)
