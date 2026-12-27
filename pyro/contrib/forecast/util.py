@@ -14,7 +14,7 @@ from pyro.poutine.util import site_is_subsample
 from pyro.primitives import get_param_store
 
 
-def time_reparam_dct(msg):
+def time_reparam_haar(msg):
     """
     EXPERIMENTAL Configures ``poutine.reparam()`` to use a ``HaarReparam`` for
     all sites inside the ``time`` plate.
@@ -27,7 +27,7 @@ def time_reparam_dct(msg):
             return HaarReparam(dim=dim, experimental_allow_batch=True)
 
 
-def time_reparam_haar(msg):
+def time_reparam_dct(msg):
     """
     EXPERIMENTAL Configures ``poutine.reparam()`` to use a ``DiscreteCosineReparam`` for
     all sites inside the ``time`` plate.
