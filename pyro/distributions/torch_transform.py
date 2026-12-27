@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import torch
+from torch.distributions.transforms import _InverseTransform
 
 
 class TransformModule(torch.distributions.Transform, torch.nn.Module):
@@ -15,6 +16,38 @@ class TransformModule(torch.distributions.Transform, torch.nn.Module):
 
     def __hash__(self):
         return super(torch.nn.Module, self).__hash__()
+
+    @property
+    def inv(self):
+        """
+        The inverse of this transform, a `TransformModule` that shares its parameters.
+        """
+        inv = self._inv
+        if not isinstance(inv, torch.nn.Module):
+            inv = _InverseTransformModule(self)
+            _cache_inverse(self, inv)
+        return inv
+
+    def train(self, mode=True):
+        super().train(mode)
+        if isinstance(self._inv, torch.nn.Module):
+            self._inv.training = mode
+        return self
+
+
+class _InverseTransformModule(_InverseTransform, TransformModule):
+    # `_InverseTransform` stores the inverted transform as `_inv`, which registers it
+    # as a submodule.
+
+    def __hash__(self):
+        return hash(self._inv)
+
+
+def _cache_inverse(transform, inv):
+    inv.training = transform.training
+    # Bypass Module.__setattr__: registering the inverse as a submodule would make the
+    # module tree cyclic.
+    object.__setattr__(transform, "_inv", inv)
 
 
 class ComposeTransformModule(torch.distributions.ComposeTransform, torch.nn.ModuleList):
@@ -33,6 +66,24 @@ class ComposeTransformModule(torch.distributions.ComposeTransform, torch.nn.Modu
 
     def __hash__(self):
         return super(torch.nn.Module, self).__hash__()
+
+    @property
+    def inv(self):
+        """
+        The inverse of this transform, a `ComposeTransformModule` that shares its parameters.
+        """
+        inv = self._inv
+        if not isinstance(inv, torch.nn.Module):
+            inv = ComposeTransformModule([part.inv for part in reversed(self.parts)])
+            _cache_inverse(self, inv)
+            object.__setattr__(inv, "_inv", self)
+        return inv
+
+    def train(self, mode=True):
+        super().train(mode)
+        if isinstance(self._inv, torch.nn.Module):
+            self._inv.training = mode
+        return self
 
     def with_cache(self, cache_size=1):
         if cache_size == self._cache_size:

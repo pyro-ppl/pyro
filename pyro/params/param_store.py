@@ -119,7 +119,9 @@ class ParamStoreDict:
         Remove a parameter from the param store.
         """
         unconstrained_value = self._params.pop(name)
-        self._param_to_name.pop(unconstrained_value)
+        # The same tensor may be registered under several names.
+        if self._param_to_name.get(unconstrained_value) == name:
+            del self._param_to_name[unconstrained_value]
         self._constraints.pop(name)
 
     def __getitem__(self, name: str) -> torch.Tensor:
@@ -270,7 +272,11 @@ class ParamStoreDict:
         :param p: parameter
         :returns: parameter name
         """
-        return self._param_to_name.get(p)
+        name = self._param_to_name.get(p)
+        if name is None:
+            # Another name of the same tensor may have been deleted.
+            name = next((n for n, value in self._params.items() if value is p), None)
+        return name
 
     # -------------------------------------------------------------------------------
     # Persistence interface

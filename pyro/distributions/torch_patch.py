@@ -59,6 +59,19 @@ def _Transform_clear_cache(self):
         self._cached_x_y = None, None
 
 
+@patch_dependency("torch.distributions.transforms._InverseTransform.clear_cache")
+def _InverseTransform_clear_cache(self):
+    # Values are cached on the inverted transform.
+    self._inv.clear_cache()
+
+
+@patch_dependency("torch.distributions.transforms.ComposeTransform.clear_cache")
+def _ComposeTransform_clear_cache(self):
+    _Transform_clear_cache(self)
+    for part in self.parts:
+        part.clear_cache()
+
+
 # TODO move upstream
 @patch_dependency("torch.distributions.TransformedDistribution.clear_cache")
 def _TransformedDistribution_clear_cache(self):
