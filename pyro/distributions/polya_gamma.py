@@ -44,23 +44,12 @@ class TruncatedPolyaGamma(TorchDistribution):
             batch_shape=(), event_shape=(), validate_args=validate_args
         )
 
-    def expand(self, batch_shape, _instance=None):
-        new = self._get_checked_instance(TruncatedPolyaGamma, _instance)
-        batch_shape = torch.Size(batch_shape)
-        super(TruncatedPolyaGamma, new).__init__(
-            batch_shape, self.event_shape, validate_args=False
-        )
-        new._validate_args = self.__dict__.get("_validate_args")
-        new.prototype = self.prototype
-        return new
-
-    def sample(self, sample_shape=torch.Size()):
-        shape = self._extended_shape(sample_shape)
+    def sample(self, sample_shape=()):
         denom = torch.arange(
             0.5, self.num_gamma_variates, device=self.prototype.device
         ).pow(2.0)
         ones = self.prototype.new_ones((self.num_gamma_variates))
-        x = Exponential(ones).sample(shape)
+        x = Exponential(ones).sample(self.batch_shape + sample_shape)
         x = (x / denom).sum(-1)
         return torch.clamp(x * (0.5 / math.pi**2), max=self.truncation_point)
 
