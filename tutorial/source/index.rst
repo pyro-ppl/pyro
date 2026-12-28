@@ -92,6 +92,7 @@ List of Tutorials
    bayesian_regression
    bayesian_regression_ii
    tensor_shapes
+   debugging_ppca
    modules
    workflow
    prior_predictive
