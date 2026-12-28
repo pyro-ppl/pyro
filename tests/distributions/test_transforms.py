@@ -611,3 +611,23 @@ def test_conditional_compose_transform_module(
 
     assert_close(cond_transform.inv.condition(context)(actual), noise)
     assert_close(cond_transform.condition(context).inv(expected), noise)
+
+
+@pytest.mark.parametrize("count_transforms", [1, 2])
+@pytest.mark.parametrize("input_dim", [2, 5])
+def test_sylvester_large_params(input_dim, count_transforms):
+    # The parameters are initialized close to zero, where the transform is close to
+    # the identity and an error in the log determinant would go unnoticed.
+    transform = T.sylvester(input_dim, count_transforms=count_transforms)
+    for param in transform.parameters():
+        param.data = torch.randn(param.shape, dtype=torch.float64)
+    x = torch.randn(3, input_dim, dtype=torch.float64)
+    y = transform(x)
+    log_det = transform.log_abs_det_jacobian(x, y)
+
+    Q, R, S = transform.Q(x), transform.R(), transform.S()
+    for x_i, y_i, log_det_i in zip(x, y, log_det):
+        expected_y = x_i + Q @ R @ torch.tanh(S @ Q.t() @ x_i + transform.b)
+        assert_close(y_i, expected_y)
+        jacobian = torch.autograd.functional.jacobian(transform, x_i)
+        assert_close(log_det_i, torch.linalg.slogdet(jacobian).logabsdet, atol=1e-6)
