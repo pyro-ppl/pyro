@@ -4,6 +4,7 @@
 import itertools
 import random
 
+import opt_einsum
 import pytest
 import torch
 from torch.distributions.utils import broadcast_all
@@ -72,3 +73,18 @@ def test_broadcast_all(shapes):
     assert len(actual) == len(expected)
     for a, e in zip(actual, expected):
         assert_equal(a, e)
+
+
+@pytest.mark.parametrize("symbol", ["c", opt_einsum.get_symbol(52)])
+def test_mul(symbol):
+    dim_to_symbol = {-3: "b", -2: symbol, -1: "a"}
+    symbol_to_dim = {s: d for d, s in dim_to_symbol.items()}
+    lhs = torch.arange(1.0, 7.0).reshape(2, 1, 3)
+    rhs = torch.arange(1.0, 13.0).reshape(1, 4, 3)
+
+    left = packed.pack(lhs, dim_to_symbol)
+    right = packed.pack(rhs, dim_to_symbol)
+    actual = packed.mul(left, right)
+
+    assert actual._pyro_dims == "ab" + symbol
+    assert_equal(packed.unpack(actual, symbol_to_dim), lhs * rhs)
