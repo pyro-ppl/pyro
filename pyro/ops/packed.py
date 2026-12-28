@@ -121,11 +121,7 @@ def mul(lhs, rhs):
     Packed broadcasted multiplication.
     """
     if isinstance(lhs, torch.Tensor) and isinstance(rhs, torch.Tensor):
-        dims = "".join(sorted(set(lhs._pyro_dims + rhs._pyro_dims)))
-        equation = lhs._pyro_dims + "," + rhs._pyro_dims + "->" + dims
-        result = torch.einsum(equation, lhs, rhs, backend="torch")
-        result._pyro_dims = dims
-        return result
+        lhs, rhs = broadcast_all(lhs, rhs)
     result = lhs * rhs
     if isinstance(lhs, torch.Tensor):
         result._pyro_dims = lhs._pyro_dims
