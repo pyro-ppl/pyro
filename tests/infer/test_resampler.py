@@ -12,8 +12,7 @@ from pyro.infer.resampler import Resampler
 from tests.common import assert_close
 
 
-@pytest.mark.parametrize("stable", [False, True])
-def test_resampling_cache(stable):
+def test_resampling_cache():
     def model_(a):
         pyro.sample("alpha", dist.Dirichlet(a))
 
@@ -41,3 +40,21 @@ def test_resampling_cache(stable):
     assert_close(actual_mean, expected_mean, atol=0.01)
     actual_mean = samples["x"].mean(0)
     assert_close(actual_mean, expected_mean, atol=0.01)
+
+
+@pytest.mark.parametrize("stable", [False, True])
+@pytest.mark.parametrize("offset", [-1000.0, 1000.0])
+def test_resampling_constant_log_weight(stable, offset):
+    def guide():
+        pyro.sample("x", dist.Uniform(0.0, 1.0))
+
+    def model():
+        guide()
+        pyro.factor("offset", torch.tensor(offset))
+
+    resampler = Resampler(guide, num_guide_samples=20)
+    with pyro.poutine.seed(rng_seed=0):
+        expected = resampler.sample(guide, 10, stable=stable)
+    with pyro.poutine.seed(rng_seed=0):
+        actual = resampler.sample(model, 10, stable=stable)
+    assert_close(actual["x"], expected["x"])

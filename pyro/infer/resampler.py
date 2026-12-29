@@ -98,7 +98,7 @@ class Resampler:
         self, logits: torch.Tensor, num_samples: int, stable: bool
     ) -> torch.Tensor:
         if not stable:
-            return torch.multinomial(logits.exp(), num_samples, replacement=True)
+            return torch.multinomial(logits.softmax(0), num_samples, replacement=True)
 
         # Implement stable categorical sampling via the Gumbel-max trick.
         if self._gumbels is None or len(self._gumbels) < num_samples:
