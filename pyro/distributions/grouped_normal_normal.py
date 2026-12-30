@@ -147,15 +147,23 @@ class GroupedNormalNormal(TorchDistribution):
 
         scale_ratio = prior_scale_sq * obs_scale_sq_inv_sum
         delta = value - self.prior_loc[group_idx]
-        scaled_delta = delta * obs_scale_sq_inv
-        scaled_delta_sum = torch.zeros_like(self.prior_loc).scatter_add(
-            0, self.group_idx, scaled_delta
+        # Compute the posterior mean relative to the prior, then refine it
+        # using centered data. Rounding the mean just once can leave residuals
+        # larger than the observation noise.
+        posterior_var = prior_scale_sq / (1.0 + scale_ratio)
+        weights = posterior_var[group_idx] * obs_scale_sq_inv
+        center = torch.zeros_like(posterior_var).scatter_add(
+            0, group_idx, weights * delta
         )
+        centered = delta - center[group_idx]
+        shift = torch.zeros_like(posterior_var).scatter_add(
+            0, group_idx, weights * centered
+        ) - center / (1.0 + scale_ratio)
 
+        # Complete the square instead of subtracting two large quadratic forms.
+        residual = (centered - shift[group_idx]) / self.obs_scale
+        prior = (center + shift) / self.prior_scale
+        quadratic = residual.square().sum() + prior.square().sum()
         result1 = -(self.num_data_per_batch * LOG_ROOT_TWO_PI).sum()
         result2 = -0.5 * torch.log1p(scale_ratio).sum() - self.obs_scale.log().sum()
-        result3 = -0.5 * torch.dot(delta, scaled_delta)
-        numerator = prior_scale_sq * scaled_delta_sum.pow(2)
-        result4 = 0.5 * (numerator / (1.0 + scale_ratio)).sum()
-
-        return result1 + result2 + result3 + result4
+        return result1 + result2 - 0.5 * quadratic
