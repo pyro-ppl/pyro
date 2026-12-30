@@ -64,17 +64,23 @@ def eig_3d(H):
         + (H[..., 2, 2] - q).pow(2)
         + 2 * p1
     )
-    p = torch.sqrt(p2 / 6)
-    B = (1 / p).unsqueeze(-1).unsqueeze(-1) * (
-        H - q.unsqueeze(-1).unsqueeze(-1) * torch.eye(3)
-    )
+    is_isotropic = p2 <= 6 * torch.finfo(H.dtype).tiny
+    safe_p2 = torch.where(is_isotropic, torch.ones_like(p2), p2)
+    p = torch.where(is_isotropic, torch.zeros_like(p2), torch.sqrt(safe_p2 / 6))
+    safe_p = torch.where(is_isotropic, torch.ones_like(p), p)
+    inv_p = torch.where(is_isotropic, torch.zeros_like(p), 1 / safe_p)
+    eye = torch.eye(3, dtype=H.dtype, device=H.device)
+    B = inv_p.unsqueeze(-1).unsqueeze(-1) * (H - q.unsqueeze(-1).unsqueeze(-1) * eye)
     r = determinant_3d(B) / 2
-    phi = (r.acos() / 3).unsqueeze(-1).unsqueeze(-1).expand(r.shape + (3, 3)).clone()
-    phi[r < -1 + 1e-6] = math.pi / 3
-    phi[r > 1 - 1e-6] = 0.0
+    r_clamped = r.clamp(-1 + 1e-6, 1 - 1e-6)
+    phi = torch.where(
+        r <= -1 + 1e-6,
+        torch.full_like(r, math.pi / 3),
+        torch.where(r >= 1 - 1e-6, torch.zeros_like(r), r_clamped.acos() / 3),
+    )
 
-    eig1 = q + 2 * p * torch.cos(phi[..., 0, 0])
-    eig2 = q + 2 * p * torch.cos(phi[..., 0, 0] + (2 * math.pi / 3))
+    eig1 = q + 2 * p * torch.cos(phi)
+    eig2 = q + 2 * p * torch.cos(phi + (2 * math.pi / 3))
     eig3 = 3 * q - eig1 - eig2
     # eig2 <= eig3 <= eig1
     return eig2, eig3, eig1
