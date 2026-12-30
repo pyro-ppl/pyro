@@ -91,8 +91,8 @@ class GaussianScaleMixture(TorchDistribution):
         return coeffs
 
     def log_prob(self, value):
-        assert value.dim() == 1 and value.size(0) == self.dim
-        epsilon_sqr = torch.pow(value / self.coord_scale, 2.0).sum()
+        assert value.shape[-1:] == self.event_shape
+        epsilon_sqr = torch.pow(value / self.coord_scale, 2.0).sum(-1, keepdim=True)
         component_scale_log_power = self.component_scale.log() * -self.dim
         # logits in Categorical is already normalized
         result = torch.logsumexp(
@@ -100,10 +100,9 @@ class GaussianScaleMixture(TorchDistribution):
             + self.categorical.logits
             + -0.5 * epsilon_sqr / torch.pow(self.component_scale, 2.0),
             dim=-1,
-        )  # K
-        result -= 0.5 * math.log(2.0 * math.pi) * float(self.dim)
-        result -= self.coord_scale.log().sum()
-        return result
+        )
+        result = result - 0.5 * math.log(2.0 * math.pi) * float(self.dim)
+        return result - self.coord_scale.log().sum()
 
     def rsample(self, sample_shape=torch.Size()):
         which = self.categorical.sample(sample_shape)

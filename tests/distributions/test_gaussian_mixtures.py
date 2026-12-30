@@ -211,6 +211,29 @@ def test_gsm_log_prob():
     )
 
 
+@pytest.mark.parametrize("sample_shape", [(), (1,), (2, 3), (2, 0)])
+def test_gsm_log_prob_sample_shape(sample_shape):
+    coord_scale = torch.tensor([1.0, 2.0], requires_grad=True)
+    logits = torch.tensor([0.0, 1.0, -0.5], requires_grad=True)
+    component_scale = torch.tensor([0.5, 2.0, 1.5], requires_grad=True)
+    dist = GaussianScaleMixture(coord_scale, logits, component_scale)
+    reference = MixtureOfDiagNormals(
+        torch.zeros(3, 2), component_scale[:, None] * coord_scale, logits
+    )
+
+    value = torch.arange(2.0 * math.prod(sample_shape)).reshape(sample_shape + (2,)) / 4
+    value.requires_grad_()
+    actual = dist.log_prob(value)
+    expected = reference.log_prob(value)
+    assert actual.shape == sample_shape
+    assert_equal(actual, expected)
+    inputs = (value, coord_scale, logits, component_scale)
+    assert_equal(
+        torch.autograd.grad(actual.sum(), inputs),
+        torch.autograd.grad(expected.sum(), inputs),
+    )
+
+
 def test_mix_of_diag_normals_backward_small_scales_finite_grads():
     K = 5
     D = 50
