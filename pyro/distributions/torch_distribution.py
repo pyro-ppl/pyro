@@ -387,9 +387,7 @@ class MaskedDistribution(TorchDistribution):
         """
         updated, log_normalizer = self.base_dist.conjugate_update(other)
         updated = updated.mask(self._mask)
-        log_normalizer = torch.where(
-            self._mask, log_normalizer, torch.zeros_like(log_normalizer)
-        )
+        log_normalizer = scale_and_mask(log_normalizer, mask=self._mask)
         return updated, log_normalizer
 
 
