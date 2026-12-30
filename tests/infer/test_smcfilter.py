@@ -30,6 +30,14 @@ def test_systematic_sample(size):
     assert_close(actual, expected, atol=0.01)
 
 
+def test_systematic_sample_rounding():
+    # Exaggerate the rounding error that accumulates over many particles.
+    probs = torch.tensor([0.6, 0.3, 0.0])
+    index = _systematic_sample(probs.expand(1000, 3))
+    assert index.min() >= 0
+    assert index.max() <= 1  # The last particle has zero probability.
+
+
 class SmokeModel:
     def __init__(self, state_size, plate_size):
         self.state_size = state_size

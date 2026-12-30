@@ -168,7 +168,10 @@ def _systematic_sample(probs):
     # Systematic sampling preserves diversity better than multinomial sampling
     # via Categorical(probs).sample().
     batch_shape, size = probs.shape[:-1], probs.size(-1)
-    n = probs.cumsum(-1).mul_(size).add_(torch.rand(batch_shape + (1,)))
+    cdf = probs.cumsum(-1)
+    # Rounding can leave the last entry below 1, giving an out of bounds index.
+    cdf = cdf / cdf[..., -1:]
+    n = cdf.mul_(size).add_(torch.rand(batch_shape + (1,)))
     n = n.floor_().clamp_(min=0, max=size).long()
     diff = probs.new_zeros(batch_shape + (size + 1,))
     diff.scatter_add_(-1, n, torch.ones_like(probs))
