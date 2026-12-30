@@ -437,6 +437,67 @@ def test_checkpoint(Optim, config):
     assert_equal(actual, expected)
 
 
+def test_lr_scheduler_does_not_mutate_optim_args():
+    config = {
+        "optimizer": torch.optim.SGD,
+        "optim_args": {"lr": 0.01},
+        "gamma": 0.5,
+    }
+    expected = config.copy()
+    scheduler1 = optim.ExponentialLR(config)
+    assert config == expected
+
+    scheduler2 = optim.ExponentialLR(config)
+    assert config == expected
+
+    config["gamma"] = 0.9
+    assert scheduler1.kwargs["gamma"] == 0.5
+    assert scheduler2.kwargs["gamma"] == 0.5
+
+
+@pytest.mark.parametrize(
+    "make_optim",
+    [
+        lambda: optim.Adam({"lr": 0.01}),
+        lambda: optim.ExponentialLR(
+            {"optimizer": torch.optim.Adam, "optim_args": {"lr": 0.01}, "gamma": 0.5}
+        ),
+    ],
+    ids=["Adam", "ExponentialLR"],
+)
+def test_set_state_updates_existing_optimizers(make_optim):
+    import copy
+
+    pyro.clear_param_store()
+
+    def model():
+        z = pyro.sample("z", Normal(0.0, 1.0))
+        pyro.sample("x", Normal(z, 1.0), obs=torch.tensor(0.5))
+
+    def guide():
+        loc = pyro.param("loc", torch.tensor(0.0))
+        pyro.sample("z", Normal(loc, 1.0))
+
+    optimizer = make_optim()
+    svi = SVI(model, guide, optimizer, loss=Trace_ELBO())
+
+    svi.step()
+    if is_scheduler(optimizer):
+        optimizer.step()
+    saved_state = copy.deepcopy(optimizer.get_state())
+
+    for _ in range(3):
+        svi.step()
+        if is_scheduler(optimizer):
+            optimizer.step()
+
+    optimizer.set_state(saved_state)
+    restored_state = optimizer.get_state()
+
+    assert_equal(restored_state, saved_state)
+    assert optimizer._state_waiting_to_be_consumed == {}
+
+
 def test_centered_clipped_adam(plot):
     """
     Test the centered variance option of the ClippedAdam optimizer.

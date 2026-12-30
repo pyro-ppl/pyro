@@ -38,6 +38,7 @@ class PyroLRScheduler(PyroOptim):
     ):
         # pytorch scheduler
         self.pt_scheduler_constructor = scheduler_constructor
+        optim_args = dict(optim_args)
         # torch optimizer
         pt_optim_constructor = optim_args.pop("optimizer")
         # kwargs for the torch optimizer
