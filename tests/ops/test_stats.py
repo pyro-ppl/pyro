@@ -36,14 +36,31 @@ def test_resample(replacement):
     y = resample(x, num_samples=num_samples, replacement=replacement)
     z = resample(x.t(), num_samples=num_samples, dim=1, replacement=replacement)
     if not replacement:
-        assert_equal(torch.unique(y.reshape(-1)).numel(), y.numel())
-        assert_equal(torch.unique(z.reshape(-1)).numel(), z.numel())
+        # Sampling selects whole slices. Individual float32 values can coincide.
+        assert_equal(torch.unique(y, dim=0).size(0), num_samples)
+        assert_equal(torch.unique(z, dim=1).size(1), num_samples)
     assert_equal(y.shape, torch.Size([num_samples, 2]))
     assert_equal(z.shape, torch.Size([2, num_samples]))
     assert_equal(y.mean(dim=0), torch.tensor([3.0, 5.0]), prec=0.2)
     assert_equal(z.mean(dim=1), torch.tensor([3.0, 5.0]), prec=0.2)
     assert_equal(y.std(dim=0), torch.tensor([4.0, 6.0]), prec=0.2)
     assert_equal(z.std(dim=1), torch.tensor([4.0, 6.0]), prec=0.2)
+
+
+def test_resample_integer_labels():
+    labels = torch.tensor([[1, 2, 3], [11, 12, 13]], dtype=torch.long)
+    sampled = resample(labels, num_samples=3, dim=-1)
+    assert sampled.dtype == labels.dtype
+    assert sampled.device == labels.device
+    assert torch.equal(sampled.sort(dim=-1).values, labels)
+    assert torch.equal(sampled[1] - sampled[0], torch.full_like(sampled[0], 10))
+
+
+def test_resample_boolean_with_replacement():
+    mask = torch.tensor([[True, False]])
+    sampled = resample(mask, num_samples=3, replacement=True)
+    assert sampled.dtype == mask.dtype
+    assert torch.equal(sampled, mask.expand(3, 2))
 
 
 @pytest.mark.init(rng_seed=3)

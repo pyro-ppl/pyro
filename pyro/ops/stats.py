@@ -228,7 +228,9 @@ def resample(input, num_samples, dim=0, replacement=False):
     :param int dim: dimension to draw from ``input``.
     :returns torch.Tensor: samples drawn randomly from ``input``.
     """
-    weights = torch.ones(input.size(dim), dtype=input.dtype, device=input.device)
+    # Only the sampling weights need to be floating point.
+    dtype = input.dtype if input.is_floating_point() else torch.float32
+    weights = torch.ones(input.size(dim), dtype=dtype, device=input.device)
     indices = torch.multinomial(weights, num_samples, replacement)
     return input.index_select(dim, indices)
 
