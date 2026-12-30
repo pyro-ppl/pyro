@@ -23,19 +23,17 @@ class LKJCorrCholesky(LKJCholesky):  # DEPRECATED
 
 class LKJ(TransformedDistribution):
     r"""
-    LKJ distribution for correlation matrices. The distribution is controlled by ``concentration``
-    parameter :math:`\eta` to make the probability of the correlation matrix :math:`M` propotional
-    to :math:`\det(M)^{\eta - 1}`. Because of that, when ``concentration == 1``, we have a
-    uniform distribution over correlation matrices.
+    LKJ distribution for correlation matrices. The density of a correlation
+    matrix :math:`M` is proportional to :math:`\det(M)^{\eta - 1}`, where
+    :math:`\eta` is the concentration parameter.
 
-    When ``concentration > 1``, the distribution favors samples with large large determinent. This
-    is useful when we know a priori that the underlying variables are not correlated.
-    When ``concentration < 1``, the distribution favors samples with small determinent. This is
-    useful when we know a priori that some underlying variables are correlated.
+    When ``concentration == 1``, the distribution is uniform over correlation
+    matrices. Values greater than 1 favor larger determinants and thus
+    correlations closer to zero. Values below 1 favor smaller determinants.
 
-    :param int dimension: dimension of the matrices
-    :param ndarray concentration: concentration/shape parameter of the
-        distribution (often referred to as eta)
+    :param int dim: dimension of the correlation matrices
+    :param concentration: positive concentration parameter (default: 1.0)
+    :type concentration: float or torch.Tensor
 
     **References**
 
