@@ -36,6 +36,16 @@ def test_sample_is_valid(num_leaves):
     assert len(set(coal_times.tolist())) == len(coal_times)
 
 
+@pytest.mark.parametrize("rate", [0.25, 4.0])
+def test_sample_with_rate(rate):
+    # With three leaves at time 0 there are 3 pairs and then 1 pair of lineages,
+    # so the waiting times have means 1 / (3 * rate) and 1 / rate.
+    d = CoalescentTimes(torch.zeros(3), rate)
+    samples = d.sample((20000,))
+    expected = torch.tensor([-4 / 3, -1 / 3]) / rate
+    assert_close(samples.mean(0), expected, rtol=0.05)
+
+
 @pytest.mark.parametrize("num_steps", [9])
 @pytest.mark.parametrize("sample_shape", [(), (7,), (4, 5)], ids=str)
 @pytest.mark.parametrize("batch_shape", [(), (6,), (2, 3)], ids=str)
