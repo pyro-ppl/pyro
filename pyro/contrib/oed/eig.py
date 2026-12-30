@@ -85,20 +85,21 @@ def laplace_eig(
 
 
 def _eig_from_ape(model, design, target_labels, ape, eig, prior_entropy_kwargs):
-    mean_field = prior_entropy_kwargs.get("mean_field", True)
     if eig:
+        monte_carlo_kwargs = dict(prior_entropy_kwargs)
+        mean_field = monte_carlo_kwargs.pop("mean_field", True)
         if mean_field:
             try:
                 prior_entropy = mean_field_entropy(
                     model, [design], whitelist=target_labels
                 )
-            except NotImplemented:
+            except NotImplementedError:
                 prior_entropy = monte_carlo_entropy(
-                    model, design, target_labels, **prior_entropy_kwargs
+                    model, design, target_labels, **monte_carlo_kwargs
                 )
         else:
             prior_entropy = monte_carlo_entropy(
-                model, design, target_labels, **prior_entropy_kwargs
+                model, design, target_labels, **monte_carlo_kwargs
             )
         return prior_entropy - ape
     else:
