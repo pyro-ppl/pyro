@@ -1,6 +1,8 @@
 # Copyright Contributors to the Pyro project.
 # SPDX-License-Identifier: Apache-2.0
 
+import io
+
 import pytest
 import torch
 from scipy.special import iv
@@ -23,6 +25,25 @@ def test_safe_log():
     x = torch.tensor(0.0, requires_grad=True)
     assert not torch.isfinite(grad(x.log(), [x])[0])
     assert torch.isfinite(grad(safe_log(x), [x])[0])
+
+
+@pytest.mark.parametrize("requires_grad", [False, True])
+def test_safe_log_jit_save(requires_grad):
+    example = torch.tensor([0.0, 0.5, 2.0], requires_grad=requires_grad)
+    traced = torch.jit.trace(safe_log, example)
+    buffer = io.BytesIO()
+    torch.jit.save(traced, buffer)
+    buffer.seek(0)
+    loaded = torch.jit.load(buffer)
+
+    expected_x = example.detach().requires_grad_()
+    actual_x = example.detach().requires_grad_()
+    expected = safe_log(expected_x)
+    actual = loaded(actual_x)
+    assert_equal(actual, expected)
+    assert_equal(
+        grad(actual.sum(), [actual_x])[0], grad(expected.sum(), [expected_x])[0]
+    )
 
 
 @pytest.mark.parametrize(

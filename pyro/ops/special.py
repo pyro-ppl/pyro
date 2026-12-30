@@ -29,6 +29,13 @@ def safe_log(x):
     Like :func:`torch.log` but avoids infinite gradients at log(0)
     by clamping them to at most ``1 / finfo.eps``.
     """
+    if torch.jit.is_tracing():
+        # Custom autograd functions cannot be exported from traced modules.
+        eps = torch.finfo(x.dtype).eps
+        small = x <= eps
+        detached = x.detach()
+        safe_x = torch.where(small, torch.ones_like(x), x)
+        return torch.where(small, detached.log() + (x - detached) / eps, safe_x.log())
     return _SafeLog.apply(x)
 
 
