@@ -4090,6 +4090,32 @@ def test_vectorized_importance(num_samples):
     assert_equal(vectorized_weights.sum().item() / num_samples, -elbo, prec=0.02)
 
 
+@pytest.mark.parametrize("num_samples", [1, 5])
+def test_vectorized_importance_normalized(num_samples):
+    def model():
+        z = pyro.sample("z", dist.Normal(0.0, 1.0))
+        with pyro.plate("data", 2):
+            pyro.sample("x", dist.Normal(z, 1.0), obs=torch.tensor([0.0, 1.0]))
+
+    def guide():
+        pyro.sample("z", dist.Normal(0.5, 1.0))
+
+    def get_log_weights(normalized):
+        pyro.set_rng_seed(0)
+        return vectorized_importance_weights(
+            model,
+            guide,
+            num_samples=num_samples,
+            max_plate_nesting=1,
+            normalized=normalized,
+        )[0]
+
+    log_weights = get_log_weights(normalized=False)
+    actual = get_log_weights(normalized=True)
+    assert_equal(actual, log_weights - log_weights.logsumexp(-1))
+    assert_equal(actual.exp().sum(), torch.tensor(1.0))
+
+
 def test_multi_dependence_enumeration():
     """
     This test checks whether enumeration works correctly in the case where multiple downstream
