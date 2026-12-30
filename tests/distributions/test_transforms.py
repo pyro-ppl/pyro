@@ -1,16 +1,21 @@
 # Copyright (c) 2017-2019 Uber Technologies, Inc.
 # SPDX-License-Identifier: Apache-2.0
 
+import copy
 import operator
+import pickle
 from functools import partial, reduce
 from unittest import TestCase
 
 import pytest
 import torch
 
+import pyro
 import pyro.distributions as dist
 import pyro.distributions.transforms as T
 from pyro.distributions import constraints
+from pyro.nn import DenseNN, PyroModule
+from pyro.nn.module import clear
 from tests.common import assert_close
 
 pytestmark = pytest.mark.init(rng_seed=123)
@@ -611,3 +616,115 @@ def test_conditional_compose_transform_module(
 
     assert_close(cond_transform.inv.condition(context)(actual), noise)
     assert_close(cond_transform.condition(context).inv(expected), noise)
+
+
+def _transform_module():
+    return T.AffineCoupling(1, DenseNN(1, [4], [1, 1]))
+
+
+def _compose_transform_module():
+    # SoftplusTransform has no parameters and is not a module.
+    return dist.ComposeTransformModule(
+        [T.Planar(2), T.SoftplusTransform(), T.Radial(2)]
+    )
+
+
+@pytest.mark.parametrize("make", [_transform_module, _compose_transform_module])
+def test_inverse_is_module(make):
+    transform = make()
+    names = set(dict(transform.named_parameters()))
+    keys = set(transform.state_dict())
+    inv = transform.inv
+
+    assert isinstance(inv, torch.nn.Module)
+    if isinstance(transform, dist.TransformModule):
+        assert isinstance(inv, dist.TransformModule)
+    else:
+        assert isinstance(inv, dist.ComposeTransformModule)
+    assert transform.inv is inv
+    assert inv.inv is transform
+    assert set(inv.parameters()) == set(transform.parameters())
+    assert len(set(inv.parameters())) > 0
+
+    transform.eval()
+    assert not inv.training
+    transform.train()
+    assert inv.training
+    inv.eval()
+    assert not transform.training
+
+    # The inverse must not show up in the module tree of the transform.
+    assert inv not in set(transform.modules())
+    assert set(dict(transform.named_parameters())) == names
+    assert set(transform.state_dict()) == keys
+
+
+@pytest.mark.parametrize(
+    "copy_fn", [copy.deepcopy, lambda x: pickle.loads(pickle.dumps(x))]
+)
+@pytest.mark.parametrize("make", [_transform_module, _compose_transform_module])
+def test_inverse_module_copy(make, copy_fn):
+    transform = make()
+    inv = copy_fn(transform.inv)
+    assert set(inv.parameters()).isdisjoint(transform.parameters())
+    for actual, expected in zip(inv.parameters(), transform.inv.parameters()):
+        assert_close(actual, expected)
+    if make is _transform_module:
+        y = torch.randn(3, 2)
+        x = transform.inv(y)
+        assert_close(inv(y), x)
+        assert_close(
+            inv.log_abs_det_jacobian(y, x), transform.inv.log_abs_det_jacobian(y, x)
+        )
+
+
+def _compose_invertible_module():
+    scale = T.AffineTransform(0.0, 2.0, cache_size=1)
+    return dist.ComposeTransformModule(
+        [_transform_module(), T.ComposeTransform([scale]), _transform_module()]
+    )
+
+
+@pytest.mark.parametrize("make", [_transform_module, _compose_invertible_module])
+def test_inverse_module_optimize(make):
+    transform = make()
+    before = [p.detach().clone() for p in transform.parameters()]
+    flow = dist.TransformedDistribution(
+        dist.Normal(torch.zeros(2), 1.0).to_event(1), [transform.inv]
+    )
+    optim = torch.optim.Adam(transform.inv.parameters(), lr=0.01)
+    data = torch.randn(200, 2) * 0.5 + 1.0
+    losses = []
+    for _ in range(100):
+        optim.zero_grad()
+        loss = -flow.log_prob(data).mean()
+        loss.backward()
+        optim.step()
+        flow.clear_cache()
+        losses.append(loss.item())
+    assert losses[-1] < losses[0] - 0.1
+    for actual, old in zip(transform.parameters(), before):
+        assert (actual != old).any()
+
+
+def test_transform_and_inverse_in_pyro_module():
+    class Flows(PyroModule):
+        def __init__(self):
+            super().__init__()
+            self.forward_flow = _transform_module()
+            self.inverse_flow = self.forward_flow.inv
+
+        def forward(self, x):
+            return self.inverse_flow(self.forward_flow(x))
+
+    flows = Flows()
+    x = torch.randn(3, 2)
+    assert_close(flows(x), x)
+    param_store = pyro.get_param_store()
+    assert len(param_store) == 2 * len(list(flows.parameters()))
+    name = "forward_flow$$$nn.layers.0.bias"
+    del param_store["inverse_flow$$$_inv.nn.layers.0.bias"]
+    assert param_store.param_name(param_store._params[name]) == name
+    flows(x)
+    clear(flows)
+    assert len(pyro.get_param_store()) == 0
