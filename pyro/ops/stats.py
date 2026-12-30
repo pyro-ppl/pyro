@@ -293,6 +293,8 @@ def weighed_quantile(
     if isinstance(probs, (list, tuple)):
         probs = torch.tensor(probs, dtype=input.dtype, device=input.device)
     assert isinstance(probs, torch.Tensor)
+    if input.size(dim) == 1:
+        return input.repeat_interleave(len(probs), dim=dim)
     # Calculate normalized weights
     weights = (log_weights - torch.logsumexp(log_weights, 0)).exp()
     # Sort input and weights

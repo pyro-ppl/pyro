@@ -78,6 +78,14 @@ def test_weighed_quantile():
     assert_equal(result, result_dist.icdf(torch.tensor(probs)), prec=0.01)
 
 
+@pytest.mark.parametrize("dim", [0, 1, -1])
+def test_weighed_quantile_single_sample(dim):
+    sample = torch.tensor([[2.0, -1.0], [5.0, 3.0]])
+    probs = [0.0, 0.25, 1.0]
+    result = weighed_quantile(sample.unsqueeze(dim), probs, torch.zeros(1), dim)
+    assert_equal(result, torch.stack([sample] * len(probs), dim))
+
+
 def test_pi():
     x = torch.randn(1000).exp()
     assert_equal(pi(x, prob=0.8), quantile(x, probs=[0.1, 0.9]))
