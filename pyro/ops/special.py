@@ -58,8 +58,8 @@ def log_beta(x, y, tol=0.0):
 
     :param torch.Tensor x: A positive tensor.
     :param torch.Tensor y: A positive tensor.
-    :param float tol: Bound on maximum absolute error. Defaults to 0.1. For
-        very small ``tol``, this function simply defers to :func:`log_beta`.
+    :param float tol: Bound on maximum absolute error. Defaults to 0.0.
+        For ``tol < 0.02``, this uses :func:`torch.lgamma` directly.
     :rtype: torch.Tensor
     """
     assert isinstance(tol, (float, int)) and tol >= 0
@@ -99,6 +99,8 @@ def log_binomial(n, k, tol=0.0):
 
     :param torch.Tensor n: A nonnegative integer tensor.
     :param torch.Tensor k: An integer tensor ranging in ``[0, n]``.
+    :param float tol: Bound on maximum absolute error. Defaults to 0.0.
+        For ``tol < 0.02``, this uses :func:`torch.lgamma` directly.
     :rtype: torch.Tensor
     """
     assert isinstance(tol, (float, int)) and tol >= 0
