@@ -5,6 +5,7 @@ from collections import OrderedDict
 from numbers import Number
 
 import funsor
+import torch
 
 from pyro.contrib.funsor.handlers.named_messenger import (
     DimRequest,
@@ -24,6 +25,34 @@ from pyro.poutine.subsample_messenger import (
 from pyro.util import ignore_jit_warnings
 
 funsor.set_backend("torch")
+
+
+class _VectorizedMarkovIndex(torch.Tensor):
+    __torch_function__ = torch._C._disabled_torch_function_impl
+
+    def __new__(cls, data, suffix):
+        result = torch.Tensor._make_subclass(cls, data, data.requires_grad)
+        result._suffix = suffix
+        return result
+
+    def __deepcopy__(self, memo):
+        if id(self) not in memo:
+            data = self.as_subclass(torch.Tensor).clone(
+                memory_format=torch.preserve_format
+            )
+            memo[id(self)] = type(self)(data, self._suffix)
+        return memo[id(self)]
+
+    def __repr__(self):
+        return repr(self.as_subclass(torch.Tensor))
+
+    def __str__(self):
+        return str(self._suffix)
+
+    def __format__(self, format_spec):
+        if not format_spec:
+            return str(self)
+        return super().__format__(format_spec)
 
 
 class IndepMessenger(GlobalNamedMessenger):
@@ -196,6 +225,7 @@ class VectorizedMarkovMessenger(NamedMessenger):
 
     The for loop generates both :class:`int` and 1-dimensional :class:`torch.Tensor` indices:
     :code:`(0, ..., history-1, torch.arange(0, size-history), ..., torch.arange(history, size))`.
+    The tensor indices use the corresponding slice as their default string representation.
     :class:`int` indices are used to initiate the Markov chain and :class:`torch.Tensor` indices
     are used to construct vectorized transition probabilities for efficient elimination by
     the parallel-scan algorithm.
@@ -339,7 +369,9 @@ class VectorizedMarkovMessenger(NamedMessenger):
                     for i in range(self.history + 1)
                 ]
                 self._suffixes.extend(time_slices)
-                for self._suffix, self._indices in zip(time_slices, time_indices):
+                for self._suffix, indices in zip(time_slices, time_indices):
+                    # Avoid expensive tensor formatting in user-created site names.
+                    self._indices = _VectorizedMarkovIndex(indices, self._suffix)
                     yield self._indices
         self._markov_chain(
             name=self.name, markov_vars=self._markov_vars, suffixes=self._suffixes
@@ -349,10 +381,17 @@ class VectorizedMarkovMessenger(NamedMessenger):
         if type(msg["fn"]).__name__ == "_Subsample":
             return
         BroadcastMessenger._pyro_sample(msg)
-        # replace tensor suffix with a nice slice suffix
+        # Replace legacy derived-tensor suffixes with nice slice suffixes.
         if isinstance(self._suffix, slice):
-            assert msg["name"].endswith(str(self._indices))
-            msg["name"] = msg["name"][: -len(str(self._indices))] + str(self._suffix)
+            suffix = str(self._suffix)
+            if not msg["name"].endswith(suffix):
+                indices = str(self._indices.as_subclass(torch.Tensor))
+                if not msg["name"].endswith(indices):
+                    raise ValueError(
+                        f"Expected sample site name {msg['name']!r} to end with "
+                        f"Markov index {suffix!r}"
+                    )
+                msg["name"] = msg["name"][: -len(indices)] + suffix
         if str(self._suffix) != str(self._suffixes[-1]):
             # _do_not_score: record these sites when tracing for use with replay,
             # but do not include them in ELBO computation.
