@@ -2802,3 +2802,43 @@ def test_ordered_logistic_plate():
         pyro.sample("cutpoints", dist.Normal(cp_mu, cp_std).to_event(1))
 
     assert_ok(model, guide, Trace_ELBO())
+
+
+@pytest.mark.parametrize("latent", [False, True])
+def test_energy_distance_nonreparam_likelihood_error(latent):
+    data = torch.tensor([1.0, 2.0, 3.0])
+
+    def model():
+        rate = pyro.param("rate", torch.tensor(1.0))
+        if latent:
+            rate = pyro.sample("z", dist.LogNormal(0.0, 1.0))
+        with pyro.plate("data", 3):
+            pyro.sample("x", dist.Poisson(rate), obs=data)
+
+    def guide():
+        if latent:
+            loc = pyro.param("loc", torch.tensor(0.0))
+            pyro.sample("z", dist.LogNormal(loc, 1.0))
+
+    assert_error(
+        model,
+        guide,
+        EnergyDistance(max_plate_nesting=1),
+        match="requires reparametrized likelihoods",
+    )
+
+
+def test_energy_distance_factor_ok():
+    data = torch.tensor([1.0, 2.0, 3.0])
+
+    def model():
+        z = pyro.sample("z", dist.Normal(0.0, 1.0))
+        pyro.factor("factor", -z.abs())
+        with pyro.plate("data", 3):
+            pyro.sample("x", dist.Normal(z, 1.0), obs=data)
+
+    def guide():
+        loc = pyro.param("loc", torch.tensor(0.0))
+        pyro.sample("z", dist.Normal(loc, 1.0))
+
+    assert_ok(model, guide, EnergyDistance(max_plate_nesting=1))
