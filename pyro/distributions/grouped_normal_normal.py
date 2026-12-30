@@ -152,11 +152,11 @@ class GroupedNormalNormal(TorchDistribution):
         # larger than the observation noise.
         posterior_var = prior_scale_sq / (1.0 + scale_ratio)
         weights = posterior_var[group_idx] * obs_scale_sq_inv
-        center = torch.zeros_like(self.prior_loc).scatter_add(
+        center = torch.zeros_like(posterior_var).scatter_add(
             0, group_idx, weights * delta
         )
         centered = delta - center[group_idx]
-        shift = torch.zeros_like(self.prior_loc).scatter_add(
+        shift = torch.zeros_like(posterior_var).scatter_add(
             0, group_idx, weights * centered
         ) - center / (1.0 + scale_ratio)
 
