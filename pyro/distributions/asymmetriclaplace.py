@@ -191,8 +191,8 @@ class SoftAsymmetricLaplace(TorchDistribution):
 
 
 def _logerfc(x):
-    try:
-        # Requires https://github.com/pytorch/pytorch/issues/31945
-        return torch.logerfc(x)
-    except AttributeError:
-        return x.double().erfc().log().to(dtype=x.dtype)
+    # erfc(x) = 2 * Phi(-sqrt(2) * x). Stay in log space to avoid
+    # differentiating through log(0) when erfc underflows in either tail.
+    return (math.log(2) + torch.special.log_ndtr(-math.sqrt(2) * x.double())).to(
+        x.dtype
+    )
