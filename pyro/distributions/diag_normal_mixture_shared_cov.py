@@ -144,14 +144,13 @@ class _MixDiagNormalSharedCovarianceSample(Function):
         expand_tuple = tuple(which.shape[:-1] + (dim,))
         loc = torch.gather(locs, -2, which.expand(expand_tuple)).squeeze(-2)
         z = loc + coord_scale * white
-        ctx.save_for_backward(z, coord_scale, locs, component_logits, pis)
+        ctx.save_for_backward(z, coord_scale, locs, pis)
         return z
 
     @staticmethod
     @once_differentiable
     def backward(ctx, grad_output):
-        z, coord_scale, locs, component_logits, pis = ctx.saved_tensors
-        K = component_logits.size(-1)
+        z, coord_scale, locs, pis = ctx.saved_tensors
         batch_dims = coord_scale.dim() - 1
         g = grad_output  # l b i
 
@@ -159,10 +158,9 @@ class _MixDiagNormalSharedCovarianceSample(Function):
         locs_tilde = locs / coord_scale.unsqueeze(-2)  # b j i
         mu_ab = locs_tilde.unsqueeze(-2) - locs_tilde.unsqueeze(-3)  # b k j i
         mu_ab_norm = torch.pow(mu_ab, 2.0).sum(-1).sqrt()  # b k j
-        mu_ab /= mu_ab_norm.unsqueeze(-1)  # b k j i
-        diagonals = torch.empty((K,), dtype=torch.long, device=z.device)
-        torch.arange(K, out=diagonals)
-        mu_ab[..., diagonals, diagonals, :] = 0.0
+        # Distinct components can share a location. Such pairs, like the
+        # diagonal, contribute no transport between locations.
+        mu_ab /= mu_ab_norm.masked_fill(mu_ab_norm == 0, 1.0).unsqueeze(-1)
 
         mu_ll_ab = (locs_tilde.unsqueeze(-2) * mu_ab).sum(-1)  # b k j
         z_ll_ab = (z_tilde.unsqueeze(-2).unsqueeze(-2) * mu_ab).sum(-1)  # l b k j
