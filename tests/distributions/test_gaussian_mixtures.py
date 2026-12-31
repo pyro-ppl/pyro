@@ -234,6 +234,28 @@ def test_mix_of_diag_normals_backward_small_scales_finite_grads():
     assert torch.isfinite(component_logits.grad).all()
 
 
+@pytest.mark.parametrize("dim", [2, 5])
+@pytest.mark.parametrize("sample_shape", [(), (6,), torch.Size([2, 3]), [2, 3]])
+def test_gsm_rsample_shape(dim, sample_shape):
+    params = (
+        torch.linspace(0.5, 1.5, dim, requires_grad=True),
+        torch.tensor([0.2, -0.3], requires_grad=True),
+        torch.tensor([0.8, 1.2], requires_grad=True),
+    )
+
+    def draw(shape):
+        torch.manual_seed(123)
+        z = GaussianScaleMixture(*params).rsample(shape)
+        return z, torch.autograd.grad(z.square().sum(), params)
+
+    # Reshaping the same draws should preserve both the noise and the gradients.
+    actual, grads = draw(sample_shape)
+    expected, expected_grads = draw(torch.Size([math.prod(sample_shape)]))
+    assert actual.shape == tuple(sample_shape) + (dim,)
+    torch.testing.assert_close(actual, expected.reshape_as(actual))
+    torch.testing.assert_close(grads, expected_grads)
+
+
 def test_gsm_backward_small_coord_scale_finite_grads():
     K = 5
     D = 50
