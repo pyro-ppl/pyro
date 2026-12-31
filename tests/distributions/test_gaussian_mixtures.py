@@ -168,6 +168,23 @@ def test_mean_gradient(K, D, flat_logits, cost_function, mix_dist, batch_mode):
         )
 
 
+@pytest.mark.parametrize(
+    "mix_dist", [MixtureOfDiagNormals, MixtureOfDiagNormalsSharedCovariance]
+)
+def test_identical_components_logits_gradient(mix_dist):
+    locs = torch.zeros(2, 3, requires_grad=True)
+    scale_shape = (2, 3) if mix_dist is MixtureOfDiagNormals else (3,)
+    scales = torch.ones(scale_shape, requires_grad=True)
+    logits = torch.tensor([0.0, 1.0], requires_grad=True)
+    dist = mix_dist(locs, scales, logits)
+    dist.rsample((8,)).sum().backward()
+
+    # Changing the mixing weights cannot change the distribution.
+    assert_equal(logits.grad, torch.zeros_like(logits))
+    expected = 8 * logits.detach().softmax(-1).unsqueeze(-1)
+    assert_equal(locs.grad, expected.expand_as(locs))
+
+
 @pytest.mark.parametrize("batch_size", [1, 3])
 def test_mix_of_diag_normals_shared_cov_log_prob(batch_size):
     locs = torch.tensor([[-1.0, -1.0], [1.0, 1.0]])

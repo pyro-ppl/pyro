@@ -143,15 +143,14 @@ class _MixDiagNormalSample(Function):
         loc = torch.gather(locs, -2, which_expand).squeeze(-2)
         sigma = torch.gather(scales, -2, which_expand).squeeze(-2)
         z = loc + sigma * white
-        ctx.save_for_backward(z, scales, locs, component_logits, pis)
+        ctx.save_for_backward(z, scales, locs, pis)
         return z
 
     @staticmethod
     @once_differentiable
     def backward(ctx, grad_output):
-        z, scales, locs, logits, pis = ctx.saved_tensors
+        z, scales, locs, pis = ctx.saved_tensors
         dim = scales.size(-1)
-        K = logits.size(-1)
         g = grad_output  # l b i
         g = g.unsqueeze(-2)  # l b 1 i
         batch_dims = locs.dim() - 2
@@ -163,10 +162,9 @@ class _MixDiagNormalSample(Function):
 
         mu_cd = locs.unsqueeze(-2) - locs.unsqueeze(-3)  # b c d i
         mu_cd_norm = torch.pow(mu_cd, 2.0).sum(-1).sqrt()  # b c d
-        mu_cd /= mu_cd_norm.unsqueeze(-1)  # b c d i
-        diagonals = torch.empty((K,), dtype=torch.long, device=z.device)
-        torch.arange(K, out=diagonals)
-        mu_cd[..., diagonals, diagonals, :] = 0.0
+        # Distinct components can share a location. Such pairs, like the
+        # diagonal, contribute no transport between locations.
+        mu_cd /= mu_cd_norm.masked_fill(mu_cd_norm == 0, 1.0).unsqueeze(-1)
 
         mu_ll_cd = (locs.unsqueeze(-2) * mu_cd).sum(-1)  # b c d
         z_ll_cd = (z.unsqueeze(-2).unsqueeze(-2) * mu_cd).sum(-1)  # l b c d
