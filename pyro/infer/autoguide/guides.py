@@ -142,7 +142,11 @@ class AutoGuide(PyroModule):
                 if name not in self.plates:
                     full_size = frame.full_size or frame.size
                     self.plates[name] = pyro.plate(
-                        name, full_size, dim=frame.dim, subsample_size=frame.size
+                        name,
+                        full_size,
+                        dim=frame.dim,
+                        subsample_size=frame.size,
+                        device=frame.device,
                     )
         else:
             assert self.create_plates is None, (

@@ -1617,3 +1617,111 @@ def test_autonormal_dynamic_model():
     assert hasattr(guide.locs, "x")
     assert hasattr(guide.locs, "y")
     assert_equal(guide.locs.x.data, expected)
+
+
+@pytest.mark.parametrize(
+    "auto_class",
+    [
+        AutoDelta,
+        AutoNormal,
+        AutoDiagonalNormal,
+        AutoGuideList,
+        AutoDiscreteParallel,
+    ],
+)
+@pytest.mark.parametrize("use_subsample_tensor", [False, True])
+def test_plate_device_propagated(auto_class, use_subsample_tensor):
+    target_device = torch.device("meta")
+
+    def model():
+        if use_subsample_tensor:
+            outer = pyro.plate(
+                "outer", 10, subsample=torch.arange(4, device=target_device), dim=-1
+            )
+        else:
+            outer = pyro.plate(
+                "outer", 10, subsample_size=4, dim=-1, device=target_device
+            )
+        with outer:
+            if auto_class is AutoDiscreteParallel:
+                pyro.sample(
+                    "z",
+                    dist.Bernoulli(torch.full((4,), 0.5)),
+                    infer={"enumerate": "parallel"},
+                )
+            else:
+                pyro.sample("a", dist.Normal(torch.zeros(4), 1.0))
+                with pyro.plate("inner", 3, dim=-2, device=target_device):
+                    pyro.sample(
+                        "z",
+                        dist.Bernoulli(torch.full((3, 4), 0.5)),
+                        infer={"enumerate": "parallel"},
+                    )
+
+    if auto_class is AutoGuideList:
+        guide = AutoGuideList(model)
+        guide.append(AutoDelta(poutine.block(model, expose=["a"])))
+        guide.append(AutoNormal(poutine.block(model, hide=["a", "z"])))
+    elif auto_class is AutoDiscreteParallel:
+        guide = AutoDiscreteParallel(model)
+    else:
+        guide = auto_class(poutine.block(model, hide=["z"]))
+
+    guide._setup_prototype()
+    assert guide._prototype_frames["outer"].device == target_device
+    plates = guide._create_plates()
+    assert plates["outer"].indices.device == target_device
+    if auto_class is AutoGuideList:
+        assert guide._prototype_frames["inner"].device == target_device
+        assert plates["inner"].indices.device == target_device
+
+
+@pytest.mark.skipif(not torch.cuda.is_available(), reason="requires CUDA")
+@pytest.mark.parametrize(
+    "auto_class",
+    [AutoDelta, AutoNormal, AutoGuideList, AutoDiscreteParallel],
+)
+def test_plate_device_cuda(auto_class):
+    device = torch.device("cuda:0")
+    lengths = torch.tensor([2, 1, 3, 2, 1, 3, 2, 1, 3, 2], device=device)
+
+    def model():
+        with pyro.plate("data", 10, subsample_size=4, dim=-1, device=device) as batch:
+            assert batch.device == device
+            batch_lengths = lengths[batch]
+            if auto_class is AutoDiscreteParallel:
+                with poutine.mask(mask=batch_lengths > 1):
+                    pyro.sample(
+                        "z",
+                        dist.Bernoulli(torch.full((4,), 0.5, device=device)),
+                        infer={"enumerate": "parallel"},
+                    )
+            else:
+                loc = pyro.sample(
+                    "loc", dist.Normal(torch.zeros(4, device=device), 1.0)
+                )
+                with pyro.plate("cards", 3, dim=-2, device=device) as cards_plate:
+                    assert cards_plate.device == device
+                    mask = cards_plate.unsqueeze(-1) < batch_lengths.unsqueeze(0)
+                    with poutine.mask(mask=mask):
+                        pyro.sample(
+                            "z",
+                            dist.Bernoulli(
+                                torch.sigmoid(loc).unsqueeze(0).expand(3, 4)
+                            ),
+                            infer={"enumerate": "parallel"},
+                        )
+
+    if auto_class is AutoGuideList:
+        guide = AutoGuideList(model)
+        guide.append(AutoDelta(poutine.block(model, expose=["loc"])))
+        guide.append(AutoNormal(poutine.block(model, hide=["loc", "z"])))
+    elif auto_class is AutoDiscreteParallel:
+        guide = AutoDiscreteParallel(model)
+    else:
+        guide = auto_class(poutine.block(model, hide=["z"]))
+
+    elbo = TraceEnum_ELBO(max_plate_nesting=2)
+    svi = SVI(model, guide, Adam({"lr": 0.01}), elbo)
+    loss = svi.step()
+    assert np.isfinite(loss)

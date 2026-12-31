@@ -1,7 +1,7 @@
 # Copyright (c) 2017-2019 Uber Technologies, Inc.
 # SPDX-License-Identifier: Apache-2.0
 
-from typing import Optional, Tuple
+from typing import Optional, Tuple, Union
 
 import torch
 
@@ -24,7 +24,7 @@ class _Subsample(Distribution):
         size: int,
         subsample_size: Optional[int],
         use_cuda: Optional[bool] = None,
-        device: Optional[str] = None,
+        device: Optional[Union[str, torch.device]] = None,
     ) -> None:
         """
         :param int size: the size of the range to subsample from
@@ -84,7 +84,7 @@ class SubsampleMessenger(IndepMessenger):
         subsample: Optional[torch.Tensor] = None,
         dim: Optional[int] = None,
         use_cuda: Optional[bool] = None,
-        device: Optional[str] = None,
+        device: Optional[Union[str, torch.device]] = None,
     ) -> None:
         full_size, self.subsample_size, subsample = self._subsample(
             name,
@@ -104,7 +104,7 @@ class SubsampleMessenger(IndepMessenger):
         subsample_size: Optional[int] = None,
         subsample: Optional[torch.Tensor] = None,
         use_cuda: Optional[bool] = None,
-        device: Optional[str] = None,
+        device: Optional[Union[str, torch.device]] = None,
     ) -> Tuple[int, int, Optional[torch.Tensor]]:
         """
         Helper function for plate. See its docstrings for details.
@@ -157,12 +157,18 @@ class SubsampleMessenger(IndepMessenger):
         super()._reset()
 
     def _process_message(self, msg: Message) -> None:
+        device = (
+            self._indices.device
+            if isinstance(self._indices, torch.Tensor)
+            else self.device
+        )
         frame = CondIndepStackFrame(
             name=self.name,
             dim=self.dim,
             size=self.subsample_size,
             counter=self.counter,
             full_size=self.size,  # used for param initialization
+            device=device,
         )
         msg["cond_indep_stack"] = (frame,) + msg["cond_indep_stack"]
         if isinstance(self.size, torch.Tensor) or isinstance(  # type: ignore[unreachable]
