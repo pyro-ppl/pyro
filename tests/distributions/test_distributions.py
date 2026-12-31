@@ -314,6 +314,17 @@ def test_expand_by(dist, sample_shape, shape_type):
         check_sample_shapes(small, large)
 
 
+@pytest.mark.parametrize("dtype", [torch.float32, torch.float64])
+def test_soft_asymmetric_laplace_tail_gradients(dtype):
+    value = torch.tensor([-100.0, 100.0], dtype=dtype, requires_grad=True)
+    d = dist.SoftAsymmetricLaplace(value.new_zeros(()), scale=1.0, asymmetry=2.0)
+    log_prob = d.log_prob(value)
+    assert torch.isfinite(log_prob).all()
+    (grad,) = torch.autograd.grad(log_prob.sum(), value)
+    # Far from the mode, the log density has the slope of each exponential tail.
+    torch.testing.assert_close(grad, value.new_tensor([0.5, -2.0]))
+
+
 @pytest.mark.parametrize("shape", [(), (1,), (2, 1)])
 @pytest.mark.parametrize(
     "distribution", [dist.AsymmetricLaplace, dist.SoftAsymmetricLaplace]
