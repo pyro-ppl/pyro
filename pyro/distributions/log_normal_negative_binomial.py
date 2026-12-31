@@ -34,12 +34,12 @@ class LogNormalNegativeBinomial(TorchDistribution):
     This distribution has a mean given by
 
     .. math::
-        \mathbb{E}[y] = \nu e^{\ell} = e^{\ell + \log \nu + \tfrac{1}{2}\sigma^2}
+        \mathbb{E}[y] = \nu e^{\ell + \tfrac{1}{2}\sigma^2}
 
     and a variance given by
 
     .. math::
-        \rm{Var}[y] = \mathbb{E}[y] + \left( e^{\sigma^2} (1 + 1/\nu) - 1 \right) \left( \mathbb{E}[y] \right)^2
+        \rm{Var}[y] = \mathbb{E}[y] + \nu e^{2\ell + 2\sigma^2} \left(1 + \nu (1 - e^{-\sigma^2}) \right)
 
     Thus while a given mean and variance together uniquely characterize a Negative Binomial distribution, there is a
     one-dimensional family of Log Normal Negative Binomial distributions with a given mean and variance.
@@ -145,9 +145,7 @@ class LogNormalNegativeBinomial(TorchDistribution):
 
     @lazy_property
     def variance(self):
-        kappa = (
-            torch.exp(self.multiplicative_noise_scale.pow(2.0))
-            * (1 + 1 / self.total_count)
-            - 1
-        )
-        return self.mean + kappa * self.mean.pow(2.0)
+        # Factor the excess variance without dividing by a possibly zero count.
+        noise_var = self.multiplicative_noise_scale.square()
+        excess = (self.total_count.log() + 2 * (self.logits + noise_var)).exp()
+        return self.mean + excess * (1 - self.total_count * (-noise_var).expm1())

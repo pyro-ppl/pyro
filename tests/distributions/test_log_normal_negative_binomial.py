@@ -45,3 +45,22 @@ def test_lnnb_mean_variance(
 
     expected_var = (probs * (values - d.mean).pow(2.0)).sum()
     assert_close(expected_var, d.variance, atol=1.0e-6, rtol=1.0e-5)
+
+
+def test_lnnb_zero_count():
+    d = LogNormalNegativeBinomial(0.0, torch.tensor([0.0, 2.0]), 0.25)
+    assert_close(d.variance, torch.zeros_like(d.mean))
+
+
+@pytest.mark.parametrize(
+    "total_count, logits, noise, expected",
+    [
+        (1e8, 0.0, 1e-4, 3e8),  # Small noise still contributes at large counts.
+        (1.0, -100.0, 10.0, 2.0),  # exp(noise**2) overflows in float32.
+    ],
+)
+def test_lnnb_variance_float32(total_count, logits, noise, expected):
+    d = LogNormalNegativeBinomial(
+        total_count, torch.tensor(logits, dtype=torch.float32), noise
+    )
+    assert_close(d.variance, d.mean.new_tensor(expected), rtol=1e-5)
