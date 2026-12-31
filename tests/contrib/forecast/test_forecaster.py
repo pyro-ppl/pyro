@@ -10,7 +10,9 @@ import pyro.poutine as poutine
 from pyro.contrib.forecast import Forecaster, ForecastingModel, HMCForecaster
 from pyro.infer.autoguide import AutoDelta
 from pyro.infer.reparam import LinearHMMReparam, StableReparam
+from pyro.ops.tensor_utils import dct, haar_transform
 from pyro.optim import Adam
+from tests.common import assert_close
 
 
 class Model0(ForecastingModel):
@@ -167,6 +169,39 @@ def test_smoke(
         t_forecast,
         obs_dim,
     )
+
+
+@pytest.mark.parametrize(
+    "time_reparam, transform",
+    [("haar", haar_transform), ("dct", dct)],
+    ids=["haar", "dct"],
+)
+@pytest.mark.parametrize("engine", ["svi", "hmc"])
+def test_time_reparam(time_reparam, transform, engine):
+    data = torch.randn(8, 1)
+    covariates = torch.empty(8, 0)
+
+    if engine == "svi":
+        forecaster = Forecaster(
+            Model1(), data, covariates, time_reparam=time_reparam, num_steps=1
+        )
+        model = forecaster.guide.model
+    else:
+        forecaster = HMCForecaster(
+            Model1(),
+            data,
+            covariates,
+            time_reparam=time_reparam,
+            max_tree_depth=1,
+            num_warmup=1,
+            num_samples=1,
+        )
+        model = forecaster.model
+
+    trace = poutine.trace(model).get_trace(data, covariates)
+    jumps = trace.nodes["jumps"]["value"].reshape(-1)
+    actual = trace.nodes["jumps_" + time_reparam]["value"].reshape(-1)
+    assert_close(actual, transform(jumps), atol=1e-4, rtol=1e-4)
 
 
 @pytest.mark.parametrize("t_obs", [1, 7])
