@@ -17,6 +17,7 @@ class CondIndepStackFrame(NamedTuple):
     size: int
     counter: int
     full_size: Optional[int] = None
+    device: Optional[Union[str, torch.device]] = None
 
     @property
     def vectorized(self) -> bool:
@@ -69,7 +70,7 @@ class IndepMessenger(Messenger):
         name: str,
         size: int,
         dim: Optional[int] = None,
-        device: Optional[str] = None,
+        device: Optional[Union[str, torch.device]] = None,
     ) -> None:
         if not torch._C._get_tracing_state() and size == 0:
             raise ZeroDivisionError("size cannot be zero")
@@ -143,5 +144,7 @@ class IndepMessenger(Messenger):
         return self._indices
 
     def _process_message(self, msg: Message) -> None:
-        frame = CondIndepStackFrame(self.name, self.dim, self.size, self.counter)
+        frame = CondIndepStackFrame(
+            self.name, self.dim, self.size, self.counter, device=self.device
+        )
         msg["cond_indep_stack"] = (frame,) + msg["cond_indep_stack"]
