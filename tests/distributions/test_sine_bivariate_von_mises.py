@@ -1,6 +1,8 @@
 # Copyright Contributors to the Pyro project.
 # SPDX-License-Identifier: Apache-2.0
 
+import math
+
 import pytest
 import torch
 from scipy.special import binom
@@ -150,3 +152,78 @@ def test_sine_bivariate_von_mises_norm(conc):
         torch.exp(dist.log_prob(mesh)) * (2 * torch.pi) ** 2 / num_samples**2
     ).sum()
     assert torch.allclose(integral_torus, torch.tensor(1.0), rtol=1e-2)
+
+
+def _expected_moments(d):
+    """
+    Integrates E[phi**2], E[psi**2], E[phi * psi] on a grid, using only the
+    unnormalized density. Assumes scalar parameters with zero locs.
+    """
+    corr_sq = d.correlation**2 / (d.phi_concentration * d.psi_concentration)
+    grids = []
+    for conc in (d.phi_concentration, d.psi_concentration):
+        width = min(math.pi, 10 / math.sqrt(conc * (1 - corr_sq)))
+        grids.append(torch.linspace(-width, width, 1001))
+    phi, psi = torch.meshgrid(*grids, indexing="ij")
+    log_p = _unnorm_log_prob(
+        torch.stack([phi, psi], -1),
+        d.phi_loc,
+        d.psi_loc,
+        d.phi_concentration,
+        d.psi_concentration,
+        d.correlation,
+    )
+    p = (log_p - log_p.max()).exp()
+    p = p / p.sum()
+    return torch.stack([(p * f).sum() for f in (phi**2, psi**2, phi * psi)])
+
+
+@pytest.mark.parametrize("weighted_corr", [0.0, 0.5, -0.8])
+@pytest.mark.parametrize(
+    "conc",
+    [(5.0, 5.0), (2.0, 20.0), (100.0, 100.0), (1000.0, 1000.0), (50.0, 5000.0)],
+    ids=str,
+)
+def test_sample_moments(conc, weighted_corr):
+    d = SineBivariateVonMises(
+        tensor(0.0),
+        tensor(0.0),
+        tensor(conc[0]),
+        tensor(conc[1]),
+        weighted_correlation=tensor(weighted_corr),
+    )
+    phi, psi = d.sample((40_000,)).unbind(-1)
+    actual = torch.stack([(phi**2).mean(), (psi**2).mean(), (phi * psi).mean()])
+    expected = _expected_moments(d)
+    # Compare on the scale of the standard deviations of phi and psi.
+    std = expected[:2].sqrt()
+    scale = torch.stack([expected[0], expected[1], std[0] * std[1]])
+    assert_equal(actual / scale, expected / scale, prec=0.05)
+
+
+def test_sample_moments_batched():
+    phi_conc = tensor([[5.0], [100.0]])
+    psi_conc = tensor([5.0, 20.0, 1000.0])
+    weighted_corr = tensor(0.5)
+    zero = tensor(0.0)
+    d = SineBivariateVonMises(
+        zero, zero, phi_conc, psi_conc, weighted_correlation=weighted_corr
+    )
+    samples = d.sample((40_000,))
+    assert samples.shape == (40_000, 2, 3, 2)
+    phi, psi = samples.unbind(-1)
+    actual = torch.stack([(phi**2).mean(0), (psi**2).mean(0), (phi * psi).mean(0)], -1)
+    for i in range(2):
+        for j in range(3):
+            expected = _expected_moments(
+                SineBivariateVonMises(
+                    zero,
+                    zero,
+                    phi_conc[i, 0],
+                    psi_conc[j],
+                    weighted_correlation=weighted_corr,
+                )
+            )
+            std = expected[:2].sqrt()
+            scale = torch.stack([expected[0], expected[1], std[0] * std[1]])
+            assert_equal(actual[i, j] / scale, expected / scale, prec=0.05)
