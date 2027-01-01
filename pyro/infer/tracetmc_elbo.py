@@ -33,6 +33,14 @@ def _compute_dice_factors(model_trace, guide_trace):
                 continue
             if role == "model" and name in guide_trace:
                 continue
+            if (
+                role == "model"
+                and site["infer"].get("enumerate") == "parallel"
+                and site["infer"].get("num_samples") is None
+            ):
+                # site was exhaustively enumerated rather than sampled, and its
+                # log_prob is already one of the factors of _compute_tmc_factors()
+                continue
 
             log_prob, log_denom = compute_site_dice_factor(site)
             if not is_identically_zero(log_denom):
