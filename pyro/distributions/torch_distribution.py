@@ -500,9 +500,11 @@ class ExpandedDistribution(TorchDistribution):
     def enumerate_support(self, expand=True):
         samples = self.base_dist.enumerate_support(expand=False)
         enum_shape = samples.shape[:1]
-        samples = samples.reshape(enum_shape + (1,) * len(self.batch_shape))
+        samples = samples.reshape(
+            enum_shape + (1,) * len(self.batch_shape) + self.event_shape
+        )
         if expand:
-            samples = samples.expand(enum_shape + self.batch_shape)
+            samples = samples.expand(enum_shape + self.batch_shape + self.event_shape)
         return samples
 
     @property

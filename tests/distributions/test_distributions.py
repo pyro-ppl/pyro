@@ -243,6 +243,14 @@ def test_enumerate_support(discrete_dist):
     assert_equal(actual_support_non_vec.data, torch.tensor(expected_support_non_vec))
 
 
+def test_enumerate_support_expanded_event():
+    base = dist.OneOneMatching(torch.zeros(3, 3))
+    expanded = base.expand((2, 4))
+    expected = base.enumerate_support()[:, None, None, :]
+    assert_equal(expanded.enumerate_support(expand=False), expected)
+    assert_equal(expanded.enumerate_support(), expected.expand(6, 2, 4, 3))
+
+
 def test_enumerate_support_shape(dist):
     if not dist.pyro_dist.has_enumerate_support:
         pytest.skip()
