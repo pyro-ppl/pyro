@@ -98,6 +98,53 @@ def test_tmc_categoricals(depth, max_plate_nesting, num_samples, tmc_strategy):
         )
 
 
+@pytest.mark.parametrize("guide_depth", [0, 1, 2, 3])
+@pytest.mark.parametrize("depth", [1, 2, 3])
+def test_tmc_exhaustive_enumeration(depth, guide_depth):
+    # Exhaustively enumerated sites are summed out exactly, whether they are
+    # enumerated in the model or in the guide. Compare log likelihoods, since the
+    # likelihood itself is too small for a mismatch to exceed the tolerance.
+    if guide_depth > depth:
+        pytest.skip("the guide has more sites than the model")
+
+    probs = [torch.tensor([0.2, 0.8], requires_grad=True)]
+    for i in range(1, depth):
+        probs.append(torch.tensor([[0.3, 0.7], [0.9, 0.1]], requires_grad=True))
+    locs = torch.tensor([-1.0, 1.5], requires_grad=True)
+    params = probs + [locs]
+    data = torch.tensor([[0.5, -1.0, 2.0], [0.1, 0.7, -0.4]])
+
+    def model():
+        x = pyro.sample("x0", dist.Categorical(probs[0]))
+        with pyro.plate("local", 3):
+            for i in range(1, depth):
+                x = pyro.sample("x{}".format(i), dist.Categorical(probs[i][x]))
+            with pyro.plate("data", 2):
+                pyro.sample("y", dist.Normal(locs[x], 1.0), obs=data)
+
+    def guide():
+        if guide_depth > 0:
+            pyro.sample("x0", dist.Categorical(torch.tensor([0.5, 0.5])))
+        with pyro.plate("local", 3):
+            for i in range(1, guide_depth):
+                pyro.sample("x{}".format(i), dist.Categorical(torch.tensor([0.4, 0.6])))
+
+    model = config_enumerate(model, default="parallel")
+    guide = config_enumerate(guide, default="parallel")
+
+    elbo = TraceEnum_ELBO(max_plate_nesting=2)
+    expected_loss = elbo.differentiable_loss(model, lambda: None)
+    expected_grads = grad(expected_loss, params)
+
+    tmc = TraceTMC_ELBO(max_plate_nesting=2)
+    actual_loss = tmc.differentiable_loss(model, guide)
+    actual_grads = grad(actual_loss, params)
+
+    assert_equal(actual_loss, expected_loss, prec=1e-4)
+    for actual_grad, expected_grad in zip(actual_grads, expected_grads):
+        assert_equal(actual_grad, expected_grad, prec=1e-4)
+
+
 @pytest.mark.parametrize("depth", [1, 2])
 @pytest.mark.parametrize("num_samples,expand", [(1000, False)])
 @pytest.mark.parametrize("max_plate_nesting", [0])
