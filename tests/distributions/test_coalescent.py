@@ -196,6 +196,16 @@ def test_likelihood_sequential(num_leaves, num_steps, batch_shape, clamped):
     assert_close(actual, expected)
 
 
+def test_likelihood_validation_follows_global_switch():
+    leaf_times = torch.tensor([0.0, 1.0, 2.0])
+    coal_times = torch.tensor([0.5, 0.6])  # invalid: too few lineages
+    with pyro.validation_enabled(True):
+        with pytest.raises(ValueError, match="Invalid"):
+            CoalescentRateLikelihood(leaf_times, coal_times, 4)
+    with pyro.validation_enabled(False):
+        CoalescentRateLikelihood(leaf_times, coal_times, 4)
+
+
 TREE_NEXUS = """
 #NEXUS
 Begin Trees;
