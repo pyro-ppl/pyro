@@ -262,7 +262,13 @@ class CountMeanVarianceStats(StreamingStats):
             return {"count": 0}
         count = self.welford.n_samples
         mean = self.welford._mean.reshape(self.shape)
-        variance = self.welford.get_covariance(regularize=False).reshape(self.shape)
+        if count < 2:
+            # Unbiased variance is undefined for a single sample.
+            variance = torch.full_like(mean, float("nan"))
+        else:
+            variance = self.welford.get_covariance(regularize=False).reshape(
+                self.shape
+            )
         return {"count": count, "mean": mean, "variance": variance}
 
 
